@@ -1,0 +1,79 @@
+.sp-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sp-field__label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-strong);
+}
+
+.sp-field__hint {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.sp-field__error {
+  font-size: var(--text-xs);
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.sp-input,
+.sp-select,
+.sp-textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: var(--text-sm);
+  background-color: var(--opaque-dense);
+  color: var(--ink-strong);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  transition:
+    border-color var(--transition-color),
+    background-color var(--transition-color);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .sp-input,
+  .sp-select,
+  .sp-textarea {
+    background-color: var(--glass-dense-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+}
+
+[data-glass='off'] .sp-input,
+[data-glass='off'] .sp-select,
+[data-glass='off'] .sp-textarea {
+  backdrop-filter: none;
+  background-color: var(--opaque-dense);
+}
+
+.sp-input:hover:not(:disabled),
+.sp-select:hover:not(:disabled),
+.sp-textarea:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.sp-input--error,
+.sp-select--error,
+.sp-textarea--error {
+  border-color: var(--danger);
+}
+
+.sp-textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+@media (max-width: 767px) {
+  .sp-input,
+  .sp-select {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,91 @@
+.sp-color-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sp-color-dot--teal { background-color: var(--tag-teal); }
+.sp-color-dot--ochre { background-color: var(--tag-ochre); }
+.sp-color-dot--slate { background-color: var(--tag-slate); }
+.sp-color-dot--moss { background-color: var(--tag-moss); }
+.sp-color-dot--brick { background-color: var(--tag-brick); }
+.sp-color-dot--umber { background-color: var(--tag-umber); }
+
+.sp-subject-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.sp-subject-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+}
+
+.sp-calendar-grid {
+  display: none;
+}
+
+.sp-calendar-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@media (min-width: 768px) {
+  .sp-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+    background-color: var(--opaque-dense);
+  }
+
+  .sp-calendar-agenda {
+    display: none;
+  }
+
+  .sp-cal-head {
+    padding: var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--muted);
+    background-color: var(--bg-subtle);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    text-transform: uppercase;
+  }
+
+  .sp-cal-cell {
+    min-height: 92px;
+    padding: var(--space-2);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .sp-cal-cell--muted {
+    opacity: 0.65;
+  }
+
+  .sp-cal-event {
+    display: block;
+    padding: 3px 6px;
+    font-size: var(--text-xs);
+    background-color: var(--accent-tint);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-chip);
+    color: var(--ink-strong);
+    text-decoration: none;
+  }
+}

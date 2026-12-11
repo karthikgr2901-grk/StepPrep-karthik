@@ -1,0 +1,150 @@
+:root {
+  /* Core ink and paper tokens (AA+ contrast over glass and opaque surfaces) */
+  --bg-paper: #eef3f2;
+  --bg-surface: #f7faf9;
+  --bg-subtle: rgba(23, 38, 44, 0.06);
+  --ink: #132026;
+  --ink-strong: #0a1418;
+  --muted: #3e4e56;
+  --border: rgba(20, 42, 48, 0.14);
+  --border-strong: rgba(20, 42, 48, 0.24);
+
+  /* Primary deep teal accent + restrained warm amber for final ascent & warnings */
+  --accent: #1f5c57;
+  --accent-hover: #17484a;
+  --accent-ink: #f8fbfa;
+  --accent-border: rgba(255, 255, 255, 0.36);
+  --accent-tint: rgba(31, 92, 87, 0.14);
+
+  --amber: #c9892b;
+  --amber-tint: rgba(201, 137, 43, 0.16);
+  --amber-border: rgba(201, 137, 43, 0.44);
+
+  --warning: #9a6514;
+  --warning-tint: rgba(201, 137, 43, 0.16);
+  --danger: #9e3226;
+  --danger-tint: rgba(163, 58, 43, 0.14);
+  --success: #2a6342;
+  --success-tint: rgba(47, 104, 70, 0.15);
+
+  /* 6 tonal subject tags in the teal, blue, and amber family */
+  --tag-teal: #1f5c57;
+  --tag-ochre: #b27822;
+  --tag-slate: #2b546a;
+  --tag-moss: #3a6e63;
+  --tag-brick: #8c6438;
+  --tag-umber: #415d75;
+
+  /* Glass surface tokens (Light theme) */
+  --glass-clear-bg: rgba(255, 255, 255, 0.28);
+  --glass-bg: rgba(255, 255, 255, 0.46);
+  --glass-dense-bg: rgba(255, 255, 255, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --glass-border-hover: rgba(255, 255, 255, 0.78);
+  --glass-specular: rgba(255, 255, 255, 0.70);
+  --glass-inner-bottom: rgba(10, 30, 40, 0.08);
+  --glass-shadow: 0 10px 40px rgba(10, 30, 40, 0.12);
+  --glass-sheen: rgba(255, 255, 255, 0.34);
+
+  /* Opaque fallbacks for reduced-transparency / glass-off / unsupported browsers */
+  --opaque-clear: #e9f0ef;
+  --opaque-surface: #f2f6f5;
+  --opaque-dense: #f8fbfa;
+
+  /* Typography */
+  --font-serif: 'Source Serif 4', Georgia, serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+
+  /* Spacing scale (4px / 8px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Concentric corner radius scale */
+  --radius-chip: 8px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  /* Motion */
+  --transition-color: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Layout metrics */
+  --sidebar-width: 240px;
+  --sidebar-collapsed-width: 72px;
+  --header-height: 60px;
+  --container-max: 1280px;
+}
+
+[data-theme='dark'] {
+  --bg-paper: #0c1519;
+  --bg-surface: #121d23;
+  --bg-subtle: rgba(255, 255, 255, 0.06);
+  --ink: #ecf2f3;
+  --ink-strong: #fafcfc;
+  --muted: #b4c2c7;
+  --border: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.24);
+
+  --accent: #5fb3a8;
+  --accent-hover: #75c6bb;
+  --accent-ink: #091316;
+  --accent-border: rgba(255, 255, 255, 0.34);
+  --accent-tint: rgba(95, 179, 168, 0.20);
+
+  --amber: #d99b3d;
+  --amber-tint: rgba(217, 155, 61, 0.20);
+  --amber-border: rgba(217, 155, 61, 0.45);
+
+  --warning: #e0a74a;
+  --warning-tint: rgba(217, 155, 61, 0.20);
+  --danger: #e2786a;
+  --danger-tint: rgba(226, 120, 106, 0.18);
+  --success: #6fc293;
+  --success-tint: rgba(111, 194, 147, 0.18);
+
+  --tag-teal: #5fb3a8;
+  --tag-ochre: #d99b3d;
+  --tag-slate: #6da3c2;
+  --tag-moss: #72baab;
+  --tag-brick: #c79a63;
+  --tag-umber: #89a9c7;
+
+  /* Glass surface tokens (Dark theme) */
+  --glass-clear-bg: rgba(255, 255, 255, 0.07);
+  --glass-bg: rgba(255, 255, 255, 0.10);
+  --glass-dense-bg: rgba(20, 28, 34, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-border-hover: rgba(255, 255, 255, 0.28);
+  --glass-specular: rgba(255, 255, 255, 0.22);
+  --glass-inner-bottom: rgba(0, 0, 0, 0.32);
+  --glass-shadow: 0 10px 40px rgba(4, 12, 18, 0.36);
+  --glass-sheen: rgba(255, 255, 255, 0.14);
+
+  --opaque-clear: #131e24;
+  --opaque-surface: #16232a;
+  --opaque-dense: #141c22;
+}
+
+[data-density='compact'] {
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-6: 16px;
+  --space-8: 24px;
+}

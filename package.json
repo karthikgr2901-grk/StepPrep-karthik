@@ -1,0 +1,13 @@
+{
+  "name": "stepprep",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StepPrep: Prerequisite-Based Exam Planner",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "seed": "npm --prefix server run seed",
+    "build": "npm --prefix client run build"
+  }
+}
