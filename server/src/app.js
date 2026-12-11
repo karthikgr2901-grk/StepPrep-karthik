@@ -25,6 +25,10 @@ const testRoutes = require('./routes/testRoutes');
 const questionRoutes = require('./routes/questionRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const libraryRoutes = require('./routes/libraryRoutes');
+const reminderRoutes = require('./routes/reminderRoutes');
+const timetableRoutes = require('./routes/timetableRoutes');
+const resetRoutes = require('./routes/resetRoutes');
 const exportController = require('./controllers/exportController');
 const requireAuth = require('./middleware/auth');
 
@@ -91,6 +95,10 @@ app.use('/api/v1/tests', testRoutes);
 app.use('/api/v1/questions', questionRoutes);
 app.use('/api/v1/analytics', analyticsRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
+app.use('/api/v1/library', libraryRoutes);
+app.use('/api/v1/reminders', reminderRoutes);
+app.use('/api/v1/timetable', timetableRoutes);
+app.use('/api/v1/reset', resetRoutes);
 app.get('/api/v1/calendar.ics', requireAuth, exportController.exportCalendarIcs);
 
 app.use(notFoundHandler);

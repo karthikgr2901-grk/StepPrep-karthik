@@ -14,7 +14,7 @@ import {
   subMonths,
 } from 'date-fns';
 import { Flag } from '@phosphor-icons/react';
-import { Badge, Button, EmptyState, GlassSurface } from '../../components';
+import { Badge, Button, EmptyState, GlassSurface, Segmented } from '../../components';
 import './PlanViewer.css';
 
 function typeTone(type) {
@@ -126,10 +126,11 @@ export function PlanViewer({
   return (
     <div className="stack-4">
       <div className="row-between">
-        <div className="row-wrap">
+        <Segmented role="group" aria-label="Plan view">
           <Button
             size="sm"
             variant={view === 'week' ? 'primary' : 'default'}
+            aria-pressed={view === 'week'}
             onClick={() => setView('week')}
           >
             Week view
@@ -137,6 +138,7 @@ export function PlanViewer({
           <Button
             size="sm"
             variant={view === 'calendar' ? 'primary' : 'default'}
+            aria-pressed={view === 'calendar'}
             onClick={() => setView('calendar')}
           >
             Calendar view
@@ -144,11 +146,12 @@ export function PlanViewer({
           <Button
             size="sm"
             variant={view === 'agenda' ? 'primary' : 'default'}
+            aria-pressed={view === 'agenda'}
             onClick={() => setView('agenda')}
           >
             Agenda view
           </Button>
-        </div>
+        </Segmented>
 
         {view !== 'agenda' && (
           <div className="row">

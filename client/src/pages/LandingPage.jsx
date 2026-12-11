@@ -102,9 +102,6 @@ export default function LandingPage() {
           <Link to="/login" className="sp-btn sp-btn--lg">
             Log in
           </Link>
-          <Link to="/overview" className="sp-btn sp-btn--ghost sp-btn--lg">
-            Project Overview
-          </Link>
         </div>
       </section>
 

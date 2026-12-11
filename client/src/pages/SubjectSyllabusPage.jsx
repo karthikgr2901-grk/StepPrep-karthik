@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ResetDialog } from '../features/reset/ResetDialog';
 import { Link, useParams } from 'react-router-dom';
 import { DotsSixVertical } from '@phosphor-icons/react';
 import {
@@ -106,6 +107,8 @@ export default function SubjectSyllabusPage() {
   const [draftUnits, setDraftUnits] = useState(null);
   const [parsing, setParsing] = useState(false);
   const [confirmingImport, setConfirmingImport] = useState(false);
+
+  const [clearOpen, setClearOpen] = useState(false);
 
   // Drag state
   const [draggedTopicId, setDraggedTopicId] = useState(null);
@@ -422,6 +425,9 @@ export default function SubjectSyllabusPage() {
         </div>
         <div className="row-wrap">
           <Button onClick={() => setImportOpen(true)}>Import syllabus</Button>
+          <Button onClick={() => setClearOpen(true)} disabled={topics.length === 0 && units.length === 0}>
+            Clear syllabus
+          </Button>
           <Button onClick={() => setShowGraphView((v) => !v)}>
             {showGraphView ? 'Show syllabus tree' : 'Show dependency view'}
           </Button>
@@ -970,6 +976,8 @@ export default function SubjectSyllabusPage() {
           )}
         </div>
       </Modal>
+
+      <ResetDialog isOpen={clearOpen} scope="syllabus" subject={subject} onClose={() => setClearOpen(false)} onDone={loadGraph} />
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}

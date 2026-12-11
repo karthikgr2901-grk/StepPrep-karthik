@@ -8,6 +8,7 @@ export function Modal({
   onClose,
   title,
   wide = false,
+  xwide = false,
   refract = true,
   footer = null,
   children,
@@ -20,7 +21,7 @@ export function Modal({
             <GlassSurface
               level="dense"
               refract={refract}
-              className={`sp-modal ${wide ? 'sp-modal--wide' : ''}`}
+              className={`sp-modal ${wide ? 'sp-modal--wide' : ''} ${xwide ? 'sp-modal--xwide' : ''}`}
             >
               <div className="sp-modal__header">
                 <Dialog.Title className="sp-modal__title">{title}</Dialog.Title>

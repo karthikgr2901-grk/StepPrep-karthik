@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { Moon, Sun } from '@phosphor-icons/react';
-import { Button, GlassSurface, OfflineBanner } from '../components';
+import { Button, GlassSurface, Logo, OfflineBanner } from '../components';
 import { useTheme } from '../hooks/useTheme';
 import './PublicLayout.css';
 
@@ -19,12 +19,8 @@ export function PublicLayout() {
       <div className="sp-public-header-wrap">
         <GlassSurface as="header" level="clear" refract className="sp-public-header">
           <div className="sp-public-header__inner">
-            <Link to="/" className="sp-brand">
-              StepPrep
-            </Link>
+            <Logo to="/" className="sp-brand" />
             <nav className="sp-public-nav" aria-label="Primary navigation">
-              <NavLink to="/overview">Project Overview</NavLink>
-              <NavLink to="/help">Help</NavLink>
               <NavLink to="/login">Log in</NavLink>
               <Link to="/register" className="sp-btn sp-btn--primary sp-btn--sm">
                 Create account

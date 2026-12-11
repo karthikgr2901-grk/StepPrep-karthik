@@ -15,6 +15,9 @@ import { useAuth } from '../features/auth/AuthContext';
 import { useTheme } from '../hooks/useTheme';
 import { authApi } from '../api/authApi';
 import { notificationsApi } from '../api/notificationsApi';
+import { AiAppsSettings } from '../features/library/AiAppsSettings';
+import { ResetDialog } from '../features/reset/ResetDialog';
+import { notifyDataChanged } from '../features/reminders/RemindersContext';
 
 const DAYS = [
   { key: 'mon', label: 'Monday' },
@@ -65,6 +68,7 @@ export default function SettingsPage() {
   const [deletePassword, setDeletePassword] = useState('');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [resetScope, setResetScope] = useState(null);
 
   const loadNotifications = useCallback(async () => {
     setLoadingNotifs(true);
@@ -377,6 +381,8 @@ export default function SettingsPage() {
         )}
       </section>
 
+      <AiAppsSettings />
+
       <section className="surface-panel stack-3">
         <h2>Exports</h2>
         <p className="text-sm text-muted" style={{ marginBottom: 0 }}>
@@ -392,6 +398,21 @@ export default function SettingsPage() {
           <Button onClick={handleExportJson}>Export all data (.json)</Button>
         </div>
       </section>
+
+      <section className="surface-panel stack-3" aria-label="Data">
+        <h2>Data</h2>
+        <p className="text-sm text-muted" style={{ marginBottom: 0 }}>
+          Subjects, syllabus or exams entered wrongly? Clear them and start again. You always see exact counts first, can export a backup, and can undo for 15 seconds. Your account, settings, Library files and notes stay.
+        </p>
+        <div className="row-wrap">
+          <Button onClick={() => setResetScope('exams')}>Clear exam timetable</Button>
+          <Button onClick={() => setResetScope('syllabus')}>Clear syllabus</Button>
+          <Button variant="danger" onClick={() => setResetScope('everything')}>
+            Reset everything for a fresh start
+          </Button>
+        </div>
+      </section>
+      <ResetDialog isOpen={Boolean(resetScope)} scope={resetScope || 'exams'} onClose={() => setResetScope(null)} onDone={() => notifyDataChanged()} />
 
       <div className="grid-2">
         <form onSubmit={handleChangePassword} className="surface-panel stack-4">

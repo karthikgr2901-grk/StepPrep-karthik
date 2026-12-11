@@ -14,6 +14,7 @@ async function start() {
       await seedDemoData();
     }
     if (env.nodeEnv !== 'test') {
+      require('./services/resetService').startPurgeJob();
       cronTasks = startCronJobs();
     }
     server = app.listen(env.port, () => {

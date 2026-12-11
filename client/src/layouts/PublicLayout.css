@@ -89,3 +89,24 @@
   gap: var(--space-4);
   flex-wrap: wrap;
 }
+
+.sp-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--ink-strong);
+}
+.sp-logo__word {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sp-logo:hover {
+  color: var(--accent);
+}
+.sp-logo-mark {
+  flex: none;
+  display: block;
+}

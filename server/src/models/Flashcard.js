@@ -11,7 +11,7 @@ const flashcardSchema = new mongoose.Schema(
     topic: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Topic',
-      required: true,
+      default: null, // null after a syllabus reset that kept the card
     },
     front: {
       type: String,

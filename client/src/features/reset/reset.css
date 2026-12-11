@@ -1,0 +1,73 @@
+.reset-lead {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--ink-strong);
+}
+.reset-lead svg {
+  flex: none;
+  color: var(--danger);
+  margin-top: 2px;
+}
+.reset-keep {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
+.reset-counts {
+  color: var(--danger);
+}
+.reset-start {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+  text-align: center;
+  padding: var(--space-8) var(--space-4);
+}
+.reset-start__actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.reset-start__actions .sp-btn {
+  min-height: 52px;
+  padding-inline: 28px;
+  font-size: var(--text-base);
+}
+.reset-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  max-width: 420px;
+}
+.reset-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reset-steps__n {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  background: var(--lg-primary-fill);
+  color: var(--lg-primary-ink);
+}
+.reset-dialog .subtle-panel {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+}
+.reset-keep {
+  list-style: disc;
+}

@@ -51,6 +51,29 @@ const updateProfileSchema = z.object({
       emailReminders: z.boolean().optional(),
     })
     .optional(),
+  aiApps: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(40),
+        name: z.string().trim().min(1).max(40),
+        url: z
+          .string()
+          .trim()
+          .max(2000)
+          .refine((value) => {
+            try {
+              const u = new URL(value);
+              return u.protocol === 'http:' || u.protocol === 'https:';
+            } catch {
+              return false;
+            }
+          }, 'Enter a valid http(s) address'),
+        builtIn: z.boolean().optional(),
+      })
+    )
+    .max(20)
+    .optional(),
+  slogansEnabled: z.boolean().optional(),
   onboardingCompleted: z.boolean().optional(),
 });
 

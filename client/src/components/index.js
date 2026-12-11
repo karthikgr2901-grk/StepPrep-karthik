@@ -1,6 +1,9 @@
 export { Button } from './Button';
 export { Input, Select, Textarea } from './FormField';
 export { Modal } from './Modal';
+export { Logo, LogoMark } from './Logo';
+export { TiltCard } from './TiltCard';
+export { Segmented } from './Segmented';
 export { ConfirmDialog } from './ConfirmDialog';
 export { ToastProvider, useToast } from './Toast';
 export { Skeleton, SkeletonLines, SkeletonCard } from './Skeleton';

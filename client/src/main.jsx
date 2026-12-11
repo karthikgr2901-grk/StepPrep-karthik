@@ -4,7 +4,11 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/glass.css';
 import './styles/utilities.css';
+import './styles/motion.css';
 import App from './App';
+import { initLiquidGlass } from './components/liquidGlass';
+
+initLiquidGlass();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

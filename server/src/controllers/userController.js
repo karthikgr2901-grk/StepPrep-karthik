@@ -19,6 +19,8 @@ async function updateMe(req, res, next) {
       'theme',
       'density',
       'notificationPrefs',
+      'aiApps',
+      'slogansEnabled',
       'onboardingCompleted',
     ];
 

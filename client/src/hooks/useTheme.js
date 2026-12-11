@@ -32,6 +32,16 @@ function getDefaultGlassMode() {
   return narrow || lowMem ? 'reduced' : 'full';
 }
 
+/** Smooth ~300 ms cross-fade of colours instead of an instant flip (skipped for reduced motion). */
+function fadeThemeChange() {
+  if (typeof document === "undefined") return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const root = document.documentElement;
+  root.classList.add("sp-theme-fade");
+  clearTimeout(fadeThemeChange.timer);
+  fadeThemeChange.timer = setTimeout(() => root.classList.remove("sp-theme-fade"), 360);
+}
+
 export function useTheme() {
   const [theme, setThemeState] = useState(() => safeGet('stepprep_theme', 'light'));
   const [density, setDensityState] = useState(() => safeGet('stepprep_density', 'comfortable'));
@@ -53,10 +63,12 @@ export function useTheme() {
   }, [glassMode]);
 
   const toggleTheme = useCallback(() => {
+    fadeThemeChange();
     setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   const setTheme = useCallback((nextTheme) => {
+    fadeThemeChange();
     setThemeState(nextTheme === 'dark' ? 'dark' : 'light');
   }, []);
 

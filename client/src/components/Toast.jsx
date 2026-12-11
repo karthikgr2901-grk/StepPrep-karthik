@@ -8,21 +8,23 @@ const ToastContext = createContext(null);
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
 
+  // Mark closed first so the exit animation can play, then drop it.
   const dismissToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
+    setToasts((prev) => prev.map((item) => (item.id === id ? { ...item, open: false } : item)));
+    setTimeout(() => setToasts((prev) => prev.filter((item) => item.id !== id)), 260);
   }, []);
 
-  const addToast = useCallback((message, type = 'info', durationMs = 4000) => {
+  const addToast = useCallback((message, type = 'info', durationMs = 4000, action = null) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setToasts((prev) => [...prev, { id, message, type, durationMs }]);
+    setToasts((prev) => [...prev, { id, message, type, durationMs, action }]);
     return id;
   }, []);
 
   const toast = {
-    info: (msg) => addToast(msg, 'info', 4000),
-    success: (msg) => addToast(msg, 'success', 4000),
-    warning: (msg) => addToast(msg, 'warning', 4500),
-    error: (msg) => addToast(msg, 'error', 6000),
+    info: (msg, opts = {}) => addToast(msg, 'info', opts.durationMs ?? 4000, opts.action),
+    success: (msg, opts = {}) => addToast(msg, 'success', opts.durationMs ?? 4000, opts.action),
+    warning: (msg, opts = {}) => addToast(msg, 'warning', opts.durationMs ?? 4500, opts.action),
+    error: (msg, opts = {}) => addToast(msg, 'error', opts.durationMs ?? 6000, opts.action),
   };
 
   return (
@@ -32,8 +34,9 @@ export function ToastProvider({ children }) {
         {toasts.map((item) => (
           <RadixToast.Root
             key={item.id}
-            open
+            open={item.open !== false}
             duration={item.durationMs}
+            style={{ "--toast-dur": `${item.durationMs}ms` }}
             onOpenChange={(open) => {
               if (!open) dismissToast(item.id);
             }}
@@ -41,6 +44,21 @@ export function ToastProvider({ children }) {
             role="status"
           >
             <RadixToast.Description>{item.message}</RadixToast.Description>
+            <span className="sp-toast__bar" aria-hidden="true" />
+            {item.action && (
+              <RadixToast.Action asChild altText={item.action.label}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    item.action.onClick();
+                    dismissToast(item.id);
+                  }}
+                >
+                  {item.action.label}
+                </Button>
+              </RadixToast.Action>
+            )}
             <RadixToast.Close asChild>
               <Button
                 variant="ghost"

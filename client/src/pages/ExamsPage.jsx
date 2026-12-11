@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Flag } from '@phosphor-icons/react';
+import { DotsThree, Flag } from '@phosphor-icons/react';
 import {
   addMonths,
   eachDayOfInterval,
@@ -17,8 +17,14 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  DropdownRoot,
+  DropdownTrigger,
+  DropdownContent,
+  DropdownItem,
+  DropdownSeparator,
   Input,
   Modal,
+  Segmented,
   Select,
   SkeletonLines,
   Table,
@@ -26,7 +32,11 @@ import {
 } from '../components';
 import { subjectsApi } from '../api/subjectsApi';
 import { examsApi } from '../api/examsApi';
+import { TimetableWizard } from '../features/timetable/TimetableWizard';
+import { ResetDialog } from '../features/reset/ResetDialog';
+import { notifyDataChanged } from '../features/reminders/RemindersContext';
 import './ExamsPage.css';
+import '../features/reset/reset.css';
 
 const COLOR_OPTIONS = [
   { value: 'teal', label: 'Deep Teal' },
@@ -50,9 +60,9 @@ export default function ExamsPage() {
   const [loadError, setLoadError] = useState('');
   const [subjects, setSubjects] = useState([]);
   const [exams, setExams] = useState([]);
-  const [warnings, setWarnings] = useState([]);
   const [viewMode, setViewMode] = useState('list');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+  const [timetableOpen, setTimetableOpen] = useState(false);
 
   // Subject modal state
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
@@ -60,6 +70,7 @@ export default function ExamsPage() {
   const [subjectForm, setSubjectForm] = useState({ name: '', code: '', colorTag: 'teal' });
   const [subjectSaving, setSubjectSaving] = useState(false);
   const [deleteSubjectTarget, setDeleteSubjectTarget] = useState(null);
+  const [resetDialog, setResetDialog] = useState(null); // { scope, subject? }
 
   // Exam modal state
   const [examModalOpen, setExamModalOpen] = useState(false);
@@ -90,7 +101,7 @@ export default function ExamsPage() {
       ]);
       setSubjects(subData.subjects || []);
       setExams(examData.exams || []);
-      setWarnings(examData.warnings || []);
+      notifyDataChanged();
     } catch (err) {
       setLoadError(err.message);
       toast.error(err.message);
@@ -335,6 +346,8 @@ export default function ExamsPage() {
     },
   ];
 
+  const startFresh = subjects.length === 0 && exams.length === 0;
+
   if (loading) {
     return (
       <div className="surface-panel">
@@ -371,10 +384,56 @@ export default function ExamsPage() {
           <Button variant="primary" onClick={openNewExam} disabled={subjects.length === 0}>
             Add exam
           </Button>
+          <Button variant="primary" onClick={() => setTimetableOpen(true)}>
+            Upload timetable
+          </Button>
+          <DropdownRoot>
+            <DropdownTrigger asChild>
+              <Button aria-label="Reset options">
+                <DotsThree size={20} weight="bold" aria-hidden="true" /> Reset
+              </Button>
+            </DropdownTrigger>
+            <DropdownContent>
+              <DropdownItem onSelect={() => setResetDialog({ scope: 'exams' })}>Clear exam timetable</DropdownItem>
+              <DropdownItem onSelect={() => setResetDialog({ scope: 'syllabus' })}>Clear syllabus</DropdownItem>
+              <DropdownSeparator />
+              <DropdownItem className="text-danger" onSelect={() => setResetDialog({ scope: 'everything' })}>
+                Reset everything for a fresh start
+              </DropdownItem>
+            </DropdownContent>
+          </DropdownRoot>
         </div>
       </div>
 
-      <section className="surface-panel stack-3">
+      {startFresh && (
+        <section className="surface-panel reset-start" aria-label="Start fresh">
+          <h2 style={{ margin: 0 }}>Start fresh</h2>
+          <p className="text-muted" style={{ margin: 0, maxWidth: 480 }}>
+            Nothing is set up yet. Add your exam timetable first and StepPrep will build your subjects and exams from it.
+          </p>
+          <div className="reset-start__actions">
+            <Button variant="primary" size="lg" onClick={() => setTimetableOpen(true)}>
+              Upload timetable
+            </Button>
+            <Button size="lg" onClick={openNewSubject}>
+              Add subject manually
+            </Button>
+          </div>
+          <ol className="reset-steps">
+            <li>
+              <span className="reset-steps__n">1</span> Add your timetable
+            </li>
+            <li>
+              <span className="reset-steps__n">2</span> Add the syllabus for each subject
+            </li>
+            <li>
+              <span className="reset-steps__n">3</span> Generate your study plan
+            </li>
+          </ol>
+        </section>
+      )}
+
+      <section className="surface-panel stack-3" style={startFresh ? { display: 'none' } : undefined}>
         <div className="row-between">
           <h2 style={{ marginBottom: 0 }}>Subjects ({subjects.length})</h2>
           <span className="text-xs text-muted">Open a subject to build its syllabus and prerequisites.</span>
@@ -404,34 +463,30 @@ export default function ExamsPage() {
                 <Button size="sm" variant="ghost" onClick={() => setDeleteSubjectTarget(sub)}>
                   Delete
                 </Button>
+                <DropdownRoot>
+                  <DropdownTrigger asChild>
+                    <Button size="sm" variant="ghost" aria-label={`More options for ${sub.name}`}>
+                      <DotsThree size={18} weight="bold" aria-hidden="true" />
+                    </Button>
+                  </DropdownTrigger>
+                  <DropdownContent>
+                    <DropdownItem onSelect={() => setResetDialog({ scope: 'subject', subject: sub })}>Delete subject and its syllabus</DropdownItem>
+                  </DropdownContent>
+                </DropdownRoot>
               </div>
             ))}
           </div>
         )}
       </section>
 
-      {warnings.length > 0 && (
-        <section
-          className="surface-panel stack-2"
-          style={{ borderColor: 'var(--warning)', backgroundColor: 'var(--warning-tint)' }}
-          role="alert"
-        >
-          <h2 style={{ marginBottom: 0 }}>Schedule warnings</h2>
-          <ul className="divider-list text-sm">
-            {warnings.map((w, i) => (
-              <li key={i}>{w.message}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="stack-3">
+      <section className="stack-3" style={startFresh ? { display: 'none' } : undefined}>
         <div className="row-between">
           <h2 style={{ marginBottom: 0 }}>Exam timetable ({exams.length})</h2>
-          <div className="row">
+          <Segmented role="group" aria-label="Timetable view">
             <Button
               size="sm"
               variant={viewMode === 'list' ? 'primary' : 'default'}
+              aria-pressed={viewMode === 'list'}
               onClick={() => setViewMode('list')}
             >
               List view
@@ -439,11 +494,12 @@ export default function ExamsPage() {
             <Button
               size="sm"
               variant={viewMode === 'calendar' ? 'primary' : 'default'}
+              aria-pressed={viewMode === 'calendar'}
               onClick={() => setViewMode('calendar')}
             >
               Calendar view
             </Button>
-          </div>
+          </Segmented>
         </div>
 
         {exams.length === 0 ? (
@@ -518,6 +574,14 @@ export default function ExamsPage() {
           </div>
         )}
       </section>
+
+      <TimetableWizard
+        isOpen={timetableOpen}
+        onClose={() => setTimetableOpen(false)}
+        subjects={subjects}
+        onImported={loadData}
+        onAddManually={openNewExam}
+      />
 
       <Modal
         isOpen={subjectModalOpen}
@@ -654,6 +718,14 @@ export default function ExamsPage() {
         message="The selected exam date has already passed. Confirm if you want to save this as a past exam record."
         confirmLabel="Save past exam"
         loading={examSaving}
+      />
+
+      <ResetDialog
+        isOpen={Boolean(resetDialog)}
+        scope={resetDialog?.scope || 'exams'}
+        subject={resetDialog?.subject || null}
+        onClose={() => setResetDialog(null)}
+        onDone={loadData}
       />
 
       <ConfirmDialog

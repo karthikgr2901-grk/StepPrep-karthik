@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import { ToastProvider, TooltipProvider } from '../src/components';
@@ -17,7 +17,7 @@ vi.mock('../src/api/examsApi', () => ({ examsApi: { list: vi.fn() } }));
 vi.mock('../src/api/plansApi', () => ({ plansApi: { getActive: vi.fn(), generate: vi.fn(), addExtraRevision: vi.fn() } }));
 vi.mock('../src/api/syllabusApi', () => ({ syllabusApi: { listTopics: vi.fn(), bulkStatus: vi.fn() } }));
 vi.mock('../src/api/analyticsApi', () => ({
-  analyticsApi: { overview: vi.fn(), topics: vi.fn(), time: vi.fn(), readiness: vi.fn() },
+  analyticsApi: { overview: vi.fn(), topics: vi.fn(), time: vi.fn(), readiness: vi.fn(), scores: vi.fn() },
 }));
 vi.mock('../src/api/notesApi', () => ({ notesApi: { list: vi.fn() } }));
 vi.mock('../src/api/client', () => ({
@@ -50,6 +50,7 @@ describe('Nine-Widget Study Trail Dashboard', () => {
     syllabusApi.listTopics.mockResolvedValue({ topics: [] });
     apiClient.get.mockResolvedValue({ data: { data: { units: [] } } });
     analyticsApi.overview.mockResolvedValue({ heatmap: [], streakDays: 0 });
+    analyticsApi.scores.mockResolvedValue({ scoreTrend: [] });
     analyticsApi.topics.mockResolvedValue({ weakAreas: [] });
     analyticsApi.time.mockResolvedValue({ weeklyComparison: [] });
     analyticsApi.readiness.mockResolvedValue({
@@ -75,9 +76,15 @@ describe('Nine-Widget Study Trail Dashboard', () => {
       </TooltipProvider>
     );
 
-    expect(await screen.findByText(/Physics IA is in 12 day\(s\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Readiness is 0\/100:/i)).toBeInTheDocument();
-    expect(screen.getByText("Today's queue")).toBeInTheDocument();
+    // New layout: live countdown, today's queue, reminders and quick stats are always visible.
+    expect((await screen.findAllByText('Physics IA')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Exam countdown')).toBeInTheDocument();
+    expect(screen.getAllByText(/Today.s queue/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Quick stats')).toBeInTheDocument();
+    expect(screen.getByText('Exam readiness')).toBeInTheDocument();
+
+    // The earlier widgets are kept under "More insights".
+    fireEvent.click(screen.getByRole('button', { name: /Show weekly hours/i }));
     expect(screen.getByText('This week')).toBeInTheDocument();
     expect(screen.getByText('Weak topics')).toBeInTheDocument();
     expect(screen.getByText('Revision due')).toBeInTheDocument();

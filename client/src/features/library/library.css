@@ -1,0 +1,211 @@
+@import '../../pages/ExamsPage.css';
+
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--space-4);
+}
+.lib-grid--list {
+  grid-template-columns: 1fr;
+}
+.lib-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  min-width: 0;
+  text-align: left;
+}
+.lib-card--list {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-4);
+}
+.lib-card__thumb {
+  position: relative;
+  height: 130px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  flex: none;
+}
+.lib-card--list .lib-card__thumb {
+  width: 84px;
+  height: 64px;
+}
+.lib-card__thumb img,
+.lib-card__thumb canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lib-card__note-snippet {
+  position: absolute;
+  inset: 0;
+  padding: 10px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow: hidden;
+  text-align: left;
+}
+.lib-card__body {
+  min-width: 0;
+  flex: 1;
+}
+.lib-card__title {
+  font-weight: 700;
+  color: var(--ink-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+.lib-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.lib-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lib-tag {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--ink-strong);
+}
+.lib-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+.lib-icon-btn {
+  min-height: 32px !important;
+  min-width: 32px;
+  padding: 4px 8px !important;
+}
+.lib-pin {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: var(--accent);
+}
+
+.lib-dropzone {
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  transition: border-color 150ms, background-color 150ms;
+}
+.lib-dropzone--active {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--ink-strong);
+}
+
+.lib-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.lib-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+
+.ai-bar {
+  display: grid;
+  gap: var(--space-3);
+}
+.ai-bar__apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-chip__badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--accent-tint);
+  color: var(--ink-strong);
+}
+.ai-chip[aria-pressed='true'] .ai-chip__badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: var(--accent-ink);
+}
+
+.lib-preview {
+  display: grid;
+  gap: var(--space-3);
+}
+.lib-preview__stage {
+  position: relative;
+  height: min(70vh, 720px);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  overflow: auto;
+  display: grid;
+  place-items: center;
+}
+.lib-preview__stage iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.lib-preview__stage img {
+  max-width: none;
+  transform-origin: center;
+  transition: transform 120ms ease-out;
+}
+.lib-preview__html {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: var(--space-4);
+  background: #fff;
+  color: #111;
+}
+
+.lib-storage {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .lib-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+  .lib-card--list {
+    flex-wrap: wrap;
+  }
+}

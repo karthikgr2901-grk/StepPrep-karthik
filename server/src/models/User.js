@@ -94,6 +94,14 @@ const userSchema = new mongoose.Schema(
       type: notificationPrefsSchema,
       default: () => ({}),
     },
+    aiApps: {
+      type: [{ _id: false, id: String, name: String, url: String, builtIn: Boolean }],
+      default: undefined,
+    },
+    slogansEnabled: {
+      type: Boolean,
+      default: true,
+    },
     onboardingCompleted: {
       type: Boolean,
       default: false,
@@ -122,6 +130,8 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     theme: this.theme,
     density: this.density,
     notificationPrefs: this.notificationPrefs,
+    aiApps: this.aiApps && this.aiApps.length ? this.aiApps : null,
+    slogansEnabled: this.slogansEnabled !== false,
     onboardingCompleted: this.onboardingCompleted,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,

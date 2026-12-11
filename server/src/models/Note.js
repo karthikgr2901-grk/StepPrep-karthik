@@ -22,7 +22,7 @@ const noteSchema = new mongoose.Schema(
     subject: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Subject',
-      required: true,
+      default: null, // null after a reset that removed the subject
     },
     topic: {
       type: mongoose.Schema.Types.ObjectId,

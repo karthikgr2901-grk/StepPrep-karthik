@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, GlassSurface, Input, useToast } from '../components';
+import { Button, GlassSurface, Logo, Input, useToast } from '../components';
 import { useAuth } from '../features/auth/AuthContext';
 
 const loginSchema = z.object({
@@ -43,6 +43,7 @@ export default function LoginPage() {
   return (
     <div className="container" style={{ maxWidth: '460px', paddingTop: '48px', paddingBottom: '48px' }}>
       <GlassSurface level="base" className="p-6 stack-4 rounded-panel">
+        <Logo to="/" />
         <div>
           <h1>Log in to StepPrep</h1>
           <p className="text-sm text-muted">

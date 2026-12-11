@@ -6,6 +6,7 @@ import { PublicLayout } from './layouts/PublicLayout';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { RemindersProvider } from './features/reminders/RemindersContext';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -57,7 +58,11 @@ function NotFoundPage() {
 
 function AppShellContainer() {
   const { user, logout } = useAuth();
-  return <AppLayout user={user} onLogout={logout} />;
+  return (
+    <RemindersProvider>
+      <AppLayout user={user} onLogout={logout} />
+    </RemindersProvider>
+  );
 }
 
 export function AppRoutes() {
@@ -88,6 +93,7 @@ export function AppRoutes() {
             <Route path="exams/:id" element={<ExamDetailPage />} />
             <Route path="subjects/:id" element={<SubjectSyllabusPage />} />
             <Route path="notes" element={<NotesPage />} />
+            <Route path="library" element={<NotesPage />} />
             <Route path="notes/:id" element={<NoteDetailPage />} />
             <Route path="revision" element={<RevisionPage />} />
             <Route path="tests" element={<TestsPage />} />

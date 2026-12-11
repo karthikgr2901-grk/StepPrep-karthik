@@ -16,6 +16,7 @@ import {
 import { plansApi } from '../api/plansApi';
 import { notesApi } from '../api/notesApi';
 import { useAuth } from '../features/auth/AuthContext';
+import { notifyDataChanged } from '../features/reminders/RemindersContext';
 import { FocusTimer } from '../features/timer/FocusTimer';
 
 export default function TodayPage() {
@@ -121,6 +122,7 @@ export default function TodayPage() {
       );
       setCompleteModalSession(null);
       await loadToday();
+      notifyDataChanged();
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -133,6 +135,7 @@ export default function TodayPage() {
       await plansApi.patchSession(sessionId, { status: 'skipped' });
       toast.info('Session skipped');
       await loadToday();
+      notifyDataChanged();
     } catch (err) {
       toast.error(err.message);
     }

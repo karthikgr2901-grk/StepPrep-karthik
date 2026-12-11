@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
@@ -29,6 +30,7 @@ import {
   DropdownSeparator,
   DropdownTrigger,
   GlassSurface,
+  Logo,
   Modal,
   OfflineBanner,
   PopoverContent,
@@ -38,7 +40,7 @@ import {
 } from '../components';
 import { CommandPalette } from '../components/ui/CommandPalette';
 import { useTheme } from '../hooks/useTheme';
-import { notificationsApi } from '../api/notificationsApi';
+import { useReminders } from '../features/reminders/RemindersContext';
 import './AppLayout.css';
 
 const NAV_GROUPS = [
@@ -54,7 +56,7 @@ const NAV_GROUPS = [
   {
     label: 'Learn',
     items: [
-      { to: '/app/notes', label: 'Notes', icon: Notebook },
+      { to: '/app/notes', label: 'Library', icon: Notebook },
       { to: '/app/revision', label: 'Revision', icon: ClockCounterClockwise },
       { to: '/app/flashcards', label: 'Flashcards', icon: Cards },
     ],
@@ -78,7 +80,7 @@ function resolvePageTitle(pathname) {
   if (pathname.startsWith('/app/plan')) return 'Study Plan';
   if (pathname.startsWith('/app/exams')) return 'Exams & Timetable';
   if (pathname.startsWith('/app/subjects')) return 'Syllabus & Prerequisites';
-  if (pathname.startsWith('/app/notes')) return 'Study Notes';
+  if (pathname.startsWith('/app/notes')) return 'Study Library';
   if (pathname.startsWith('/app/revision')) return 'Revision & Final Ascent';
   if (pathname.startsWith('/app/flashcards')) return 'Flashcards';
   if (pathname.startsWith('/app/tests')) return 'Tests & Past Questions';
@@ -89,41 +91,62 @@ function resolvePageTitle(pathname) {
 
 export function AppLayout({ user, onLogout }) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const navRef = useRef(null);
+  const [pill, setPill] = useState(null);
   const shouldReduceMotion = useReducedMotion();
   const { theme, toggleTheme } = useTheme();
 
   const [collapsed, setCollapsed] = useState(false);
+
+  // Glass pill that glides to the active sidebar item.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return undefined;
+    const place = () => {
+      const active = nav.querySelector('.sp-sidebar-link--active');
+      if (!active) {
+        setPill(null);
+        return;
+      }
+      const n = nav.getBoundingClientRect();
+      const a = active.getBoundingClientRect();
+      setPill({ x: a.left - n.left, y: a.top - n.top, w: a.width, h: a.height });
+    };
+    place();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+    ro?.observe(nav);
+    return () => ro?.disconnect();
+  }, [location.pathname, collapsed]);
+
+  // Route changes use the View Transitions API where supported (sidebar and top bar keep their own layers).
+  const onClickCapture = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+    if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+    if (typeof document.startViewTransition !== 'function') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const url = new URL(a.href, window.location.href);
+    if (url.origin !== window.location.origin || !url.pathname.startsWith('/app')) return;
+    const to = url.pathname + url.search + url.hash;
+    if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+    e.preventDefault();
+    window.__spVT = true;
+    const t = document.startViewTransition(() => {
+      flushSync(() => navigate(to));
+    });
+    t.finished.finally(() => {
+      window.__spVT = false;
+    });
+  };
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-
-  useEffect(() => {
-    notificationsApi
-      .list({ limit: 8 })
-      .then((res) => {
-        setNotifications(res.notifications || []);
-        setUnreadCount(res.unreadCount || 0);
-      })
-      .catch(() => {});
-  }, [location.pathname]);
-
-  const handleMarkRead = async (id) => {
-    try {
-      await notificationsApi.markRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n._id === id ? { ...n, readAt: new Date().toISOString() } : n))
-      );
-      setUnreadCount((c) => Math.max(0, c - 1));
-    } catch {
-      // Non-blocking
-    }
-  };
+  const { reminders, unreadCount, markRead, markAllRead, refresh: refreshReminders } = useReminders();
 
   const pageTitle = resolvePageTitle(location.pathname);
 
   return (
-    <div className="sp-app-shell">
+    <div className="sp-app-shell" onClickCapture={onClickCapture}>
       <a href="#main-content" className="sr-only">
         Skip to main content
       </a>
@@ -134,15 +157,11 @@ export function AppLayout({ user, onLogout }) {
           as="aside"
           level="base"
           aria-label="Workspace navigation"
-          className={`sp-sidebar-floating ${collapsed ? 'sp-sidebar-floating--collapsed' : ''}`}
+          className={`sp-sidebar-floating sp-vt-sidebar ${collapsed ? 'sp-sidebar-floating--collapsed' : ''}`}
         >
           <div className="stack-4">
             <div className="row-between" style={{ padding: '0 6px' }}>
-              {!collapsed && (
-                <Link to="/app" className="font-serif text-lg font-semibold text-ink-strong no-underline">
-                  StepPrep
-                </Link>
-              )}
+              <Logo to="/app" showWordmark={!collapsed} />
               <Tooltip content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
                 <Button
                   size="sm"
@@ -155,7 +174,14 @@ export function AppLayout({ user, onLogout }) {
               </Tooltip>
             </div>
 
-            <nav className="stack-3">
+            <nav className="stack-3 sp-nav" ref={navRef}>
+              {pill && (
+                <span
+                  className="sp-nav-pill"
+                  aria-hidden="true"
+                  style={{ width: pill.w, height: pill.h, transform: `translate(${pill.x}px, ${pill.y}px)` }}
+                />
+              )}
               {NAV_GROUPS.map((group) => (
                 <div key={group.label} className="stack-1">
                   {!collapsed && <div className="sp-sidebar-group-label">{group.label}</div>}
@@ -217,14 +243,11 @@ export function AppLayout({ user, onLogout }) {
         </GlassSurface>
 
         <div className="sp-app-content-col">
-          <GlassSurface as="header" level="clear" refract className="sp-floating-topbar">
+          <GlassSurface as="header" level="clear" refract className="sp-floating-topbar sp-vt-topbar">
             <div className="row">
-              <Link
-                to="/app"
-                className="md:hidden font-serif text-lg font-semibold text-ink-strong no-underline"
-              >
-                StepPrep
-              </Link>
+              <span className="md:hidden">
+                <Logo to="/app" />
+              </span>
               <span className="font-serif text-lg font-semibold text-ink-strong">{pageTitle}</span>
             </div>
 
@@ -249,7 +272,7 @@ export function AppLayout({ user, onLogout }) {
                 </Button>
               </Tooltip>
 
-              <PopoverRoot>
+              <PopoverRoot onOpenChange={(open) => open && refreshReminders()}>
                 <PopoverTrigger asChild>
                   <Button size="sm" variant="ghost" aria-label="Notifications">
                     <Bell size={18} weight="regular" aria-hidden="true" />
@@ -264,23 +287,32 @@ export function AppLayout({ user, onLogout }) {
                         Preferences
                       </Link>
                     </div>
-                    {notifications.length === 0 ? (
+                    {reminders.length === 0 ? (
                       <p className="text-xs text-muted" style={{ marginBottom: 0 }}>
                         No reminders right now.
                       </p>
                     ) : (
-                      <ul className="divider-list text-xs">
-                        {notifications.slice(0, 5).map((n) => (
-                          <li key={n._id} className="row-between">
-                            <span>{n.message}</span>
-                            {!n.readAt && (
-                              <Button size="sm" variant="ghost" onClick={() => handleMarkRead(n._id)}>
-                                Read
-                              </Button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
+                      <>
+                        <ul className="divider-list text-xs">
+                          {reminders.slice(0, 5).map((n) => (
+                            <li key={n.id} className="row-between">
+                              <Link to={n.link} onClick={() => markRead(n.id)} className="no-underline text-ink-strong" style={{ fontWeight: n.unread ? 700 : 400 }}>
+                                {n.title}
+                              </Link>
+                              {n.unread && (
+                                <Button size="sm" variant="ghost" onClick={() => markRead(n.id)}>
+                                  Read
+                                </Button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        {unreadCount > 0 && (
+                          <Button size="sm" variant="ghost" onClick={markAllRead}>
+                            Mark all as read
+                          </Button>
+                        )}
+                      </>
                     )}
                   </div>
                 </PopoverContent>
@@ -329,9 +361,9 @@ export function AppLayout({ user, onLogout }) {
             <div className="sp-workspace-container">
               <motion.div
                 key={location.pathname}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
+                initial={shouldReduceMotion || window.__spVT ? false : { opacity: 0, y: 12, filter: 'blur(6px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               >
                 <Outlet />
               </motion.div>
@@ -383,7 +415,7 @@ export function AppLayout({ user, onLogout }) {
           {({ isActive }) => (
             <>
               <Notebook size={18} weight={isActive ? 'duotone' : 'light'} aria-hidden="true" />
-              <span>Notes</span>
+              <span>Library</span>
             </>
           )}
         </NavLink>

@@ -1,0 +1,287 @@
+/* Motion system: route transitions, sidebar pill, modals, lists, toasts, theme fade.
+   Every transition stays under ~400 ms; reduced motion falls back to a 120 ms fade. */
+
+/* ---- Theme cross-fade ---- */
+html.sp-theme-fade,
+html.sp-theme-fade *,
+html.sp-theme-fade *::before,
+html.sp-theme-fade *::after {
+  transition:
+    background-color 300ms ease,
+    color 300ms ease,
+    border-color 300ms ease,
+    fill 300ms ease,
+    stroke 300ms ease !important;
+}
+
+/* ---- Route transitions (View Transitions API). Sidebar / top bar are separate layers and do not re-animate ---- */
+.sp-workspace-container {
+  view-transition-name: sp-page;
+}
+.sp-vt-sidebar {
+  view-transition-name: sp-sidebar;
+}
+.sp-vt-topbar {
+  view-transition-name: sp-topbar;
+}
+.sp-bottom-nav {
+  view-transition-name: sp-bottomnav;
+}
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-group(sp-sidebar),
+::view-transition-group(sp-topbar),
+::view-transition-group(sp-bottomnav) {
+  animation: none;
+}
+::view-transition-old(sp-sidebar),
+::view-transition-old(sp-topbar),
+::view-transition-old(sp-bottomnav) {
+  display: none;
+}
+::view-transition-new(sp-sidebar),
+::view-transition-new(sp-topbar),
+::view-transition-new(sp-bottomnav) {
+  animation: none;
+}
+::view-transition-group(sp-page) {
+  animation-duration: 320ms;
+}
+::view-transition-old(sp-page) {
+  animation: sp-vt-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(sp-page) {
+  animation: sp-vt-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes sp-vt-out {
+  to { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes sp-vt-in {
+  from { opacity: 0; transform: translateY(12px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+/* ---- Sidebar: sliding liquid glass indicator ---- */
+.sp-nav {
+  position: relative;
+}
+.sp-nav-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-control);
+  pointer-events: none;
+  background: var(--lg-primary-fill);
+  box-shadow: var(--lg-rim), 0 8px 20px color-mix(in srgb, var(--accent) 32%, transparent);
+  transition:
+    transform 380ms var(--lg-spring),
+    width 380ms var(--lg-spring),
+    height 380ms var(--lg-spring);
+}
+.sp-nav .sp-sidebar-link {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+}
+.sp-nav .sp-sidebar-link--active,
+.sp-nav .sp-sidebar-link--active:hover {
+  background: transparent;
+  box-shadow: none;
+  color: var(--lg-primary-ink);
+  text-shadow: 0 1px 1px rgba(0, 30, 25, 0.3);
+}
+
+/* ---- Modals and drawers: backdrop fade + spring scale ---- */
+.sp-modal-backdrop[data-state='open'] {
+  animation: sp-fade-in 200ms ease-out both;
+}
+.sp-modal-backdrop[data-state='closed'] {
+  animation: sp-fade-out 160ms ease-in both;
+}
+.sp-modal[data-state='open'] {
+  animation: sp-pop-in 320ms var(--lg-spring) both;
+}
+.sp-modal[data-state='closed'] {
+  animation: sp-pop-out 160ms ease-in both;
+}
+@keyframes sp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sp-fade-out {
+  to { opacity: 0; }
+}
+@keyframes sp-pop-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes sp-pop-out {
+  to { opacity: 0; transform: scale(0.97); }
+}
+
+/* Wizard steps slide in the direction of travel */
+.tt-stage--fwd {
+  animation: sp-slide-fwd 300ms var(--lg-ease) both;
+}
+.tt-stage--back {
+  animation: sp-slide-back 300ms var(--lg-ease) both;
+}
+@keyframes sp-slide-fwd {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes sp-slide-back {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+/* Progress pills: the fill grows in */
+.tt-step {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.tt-step::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--lg-primary-fill);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 320ms var(--lg-ease);
+}
+.tt-step--active::before,
+.tt-step--done::before {
+  transform: scaleX(1);
+}
+.tt-step--done::before {
+  opacity: 0.55;
+}
+.tt-step--active {
+  color: var(--lg-primary-ink);
+}
+
+/* ---- Lists: staggered entrance (max 10 items) and smooth removal ---- */
+.sp-stagger > *,
+.lib-grid > *,
+.tt-list > * {
+  animation: sp-rise 320ms var(--lg-ease) both;
+}
+.sp-stagger > :nth-child(1), .lib-grid > :nth-child(1), .tt-list > :nth-child(1) { animation-delay: 0ms; }
+.sp-stagger > :nth-child(2), .lib-grid > :nth-child(2), .tt-list > :nth-child(2) { animation-delay: 30ms; }
+.sp-stagger > :nth-child(3), .lib-grid > :nth-child(3), .tt-list > :nth-child(3) { animation-delay: 60ms; }
+.sp-stagger > :nth-child(4), .lib-grid > :nth-child(4), .tt-list > :nth-child(4) { animation-delay: 90ms; }
+.sp-stagger > :nth-child(5), .lib-grid > :nth-child(5), .tt-list > :nth-child(5) { animation-delay: 120ms; }
+.sp-stagger > :nth-child(6), .lib-grid > :nth-child(6), .tt-list > :nth-child(6) { animation-delay: 150ms; }
+.sp-stagger > :nth-child(7), .lib-grid > :nth-child(7), .tt-list > :nth-child(7) { animation-delay: 180ms; }
+.sp-stagger > :nth-child(8), .lib-grid > :nth-child(8), .tt-list > :nth-child(8) { animation-delay: 210ms; }
+.sp-stagger > :nth-child(9), .lib-grid > :nth-child(9), .tt-list > :nth-child(9) { animation-delay: 240ms; }
+.sp-stagger > :nth-child(10), .lib-grid > :nth-child(10), .tt-list > :nth-child(10) { animation-delay: 270ms; }
+@keyframes sp-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.sp-leaving {
+  overflow: hidden;
+  animation: sp-collapse 260ms var(--lg-ease) forwards !important;
+}
+@keyframes sp-collapse {
+  from { opacity: 1; max-height: 600px; }
+  to { opacity: 0; max-height: 0; margin: 0; padding-top: 0; padding-bottom: 0; transform: scale(0.97); }
+}
+
+/* ---- Toasts: slide in from the top-right with a spring, progress sliver, slide out ---- */
+.sp-toast-region {
+  top: var(--space-4);
+  bottom: auto;
+  right: var(--space-4);
+}
+.sp-toast {
+  position: relative;
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: var(--lg-rim), var(--lg-shadow);
+}
+.sp-toast[data-state='open'] {
+  animation: sp-toast-in 360ms var(--lg-spring) both;
+}
+.sp-toast[data-state='closed'] {
+  animation: sp-toast-out 220ms ease-in both;
+}
+@keyframes sp-toast-in {
+  from { opacity: 0; transform: translate(40px, -12px) scale(0.96); }
+  to { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes sp-toast-out {
+  to { opacity: 0; transform: translateX(48px); }
+}
+.sp-toast__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  opacity: 0.7;
+  transform-origin: left center;
+  animation: sp-toast-bar var(--toast-dur, 4000ms) linear forwards;
+}
+@keyframes sp-toast-bar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (max-width: 767px) {
+  .sp-toast-region {
+    left: var(--space-4);
+  }
+}
+
+/* ---- Reduced motion: replace slides, springs and ripples with a 120 ms fade ---- */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(sp-page),
+  ::view-transition-new(sp-page) {
+    animation-duration: 120ms;
+    animation-name: sp-fade-in;
+  }
+  ::view-transition-old(sp-page) {
+    display: none;
+  }
+  .sp-nav-pill,
+  .sp-seg__thumb,
+  .tt-step::before {
+    transition: opacity 120ms linear;
+  }
+  .sp-modal[data-state='open'],
+  .sp-modal-backdrop[data-state='open'],
+  .tt-stage--fwd,
+  .tt-stage--back,
+  .sp-toast[data-state='open'],
+  .sp-stagger > *,
+  .lib-grid > *,
+  .tt-list > * {
+    animation: sp-fade-in 120ms linear both;
+    animation-delay: 0ms !important;
+  }
+  .sp-modal[data-state='closed'],
+  .sp-modal-backdrop[data-state='closed'],
+  .sp-toast[data-state='closed'] {
+    animation: sp-fade-out 120ms linear both;
+  }
+  .sp-toast__bar {
+    animation: none;
+    transform: none;
+  }
+  .sp-leaving {
+    animation: sp-fade-out 120ms linear forwards !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sp-toast {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

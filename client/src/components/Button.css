@@ -1,101 +1,473 @@
-.sp-btn {
+/* Liquid glass buttons. One design system for .sp-btn, .sp-chip-btn and tab triggers.
+   Only transform/opacity are animated. Tokens live on :root so cards and buttons share one look. */
+:root {
+  --lg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lg-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --lg-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.12));
+  --lg-fill-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.2));
+  --lg-rim: inset 1px 1px 0 rgba(255, 255, 255, 0.75), inset -1px -1px 0 rgba(255, 255, 255, 0.15);
+  --lg-shadow: 0 8px 24px rgba(10, 40, 35, 0.18);
+  --lg-shadow-hover: 0 12px 30px rgba(10, 40, 35, 0.24);
+  --lg-shadow-press: 0 3px 10px rgba(10, 40, 35, 0.2);
+  --lg-border: rgba(255, 255, 255, 0.5);
+  --lg-primary-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%),
+    color-mix(in srgb, var(--accent) 88%, transparent);
+  --lg-primary-fill-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.02) 55%),
+    color-mix(in srgb, var(--accent-hover) 92%, transparent);
+  --lg-primary-ink: #ffffff;
+  --lg-danger-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.06)),
+    color-mix(in srgb, var(--danger) 18%, transparent);
+  --lg-danger-ink: var(--danger);
+}
+[data-theme='dark'] {
+  --lg-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  --lg-fill-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.09));
+  --lg-rim: inset 1px 1px 0 rgba(255, 255, 255, 0.32), inset -1px -1px 0 rgba(255, 255, 255, 0.06);
+  --lg-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --lg-shadow-hover: 0 12px 30px rgba(0, 0, 0, 0.5);
+  --lg-shadow-press: 0 3px 10px rgba(0, 0, 0, 0.45);
+  --lg-border: rgba(255, 255, 255, 0.16);
+  --lg-primary-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 55%), rgba(34, 110, 102, 0.82);
+  --lg-primary-fill-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.02) 55%), rgba(42, 128, 118, 0.88);
+  --lg-danger-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02)), rgba(226, 120, 106, 0.22);
+}
+
+.sp-btn,
+.sp-chip-btn {
+  --mx: 50%;
+  --my: 50%;
   position: relative;
+  overflow: hidden;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: 40px;
-  padding: 8px 16px;
+  padding: 8px 18px;
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.25;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--glass-border);
-  background-color: var(--glass-bg);
+  border-radius: 14px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-fill);
   color: var(--ink-strong);
-  box-shadow: inset 0 1px 0 var(--glass-specular);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: var(--lg-rim), var(--lg-shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
   cursor: pointer;
   text-decoration: none;
-  transition:
-    background-color var(--transition-color),
-    color var(--transition-color),
-    border-color var(--transition-color);
   white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transform: translateY(0) scale(1);
+  /* Leaving :active uses this slower spring, which gives the small overshoot on release. */
+  transition:
+    transform 280ms var(--lg-spring),
+    box-shadow 280ms var(--lg-ease),
+    background 180ms var(--lg-ease),
+    color 180ms var(--lg-ease),
+    border-color 180ms var(--lg-ease);
+}
+[data-theme='dark'] .sp-btn,
+[data-theme='dark'] .sp-chip-btn {
+  text-shadow: none;
 }
 
-@supports (backdrop-filter: blur(1px)) {
-  .sp-btn:not(.sp-btn--primary):not(.sp-btn--ghost):not(.sp-btn--danger) {
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+/* Cursor-following highlight */
+.sp-btn::before,
+.sp-chip-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle 70px at var(--mx) var(--my), rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%);
+  transition: opacity 220ms var(--lg-ease);
+}
+/* Specular streak that glides across on hover */
+.sp-btn::after,
+.sp-chip-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 55%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0) 80%);
+  transform: translateX(-120%) skewX(-18deg);
+}
+
+/* Press ripple (element is created by liquidGlass.js at the exact press point) */
+.sp-ripple {
+  position: absolute;
+  z-index: 0;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.2) 60%, rgba(255, 255, 255, 0) 70%);
+  transform: scale(0);
+  opacity: 0.9;
+  animation: sp-ripple 450ms var(--lg-ease) forwards;
+}
+@keyframes sp-ripple {
+  to {
+    transform: scale(var(--ripple-scale, 14));
+    opacity: 0;
   }
 }
 
-.sp-btn:hover:not(:disabled) {
-  border-color: var(--glass-border-hover);
-  background-color: var(--glass-dense-bg);
+@media (hover: hover) and (pointer: fine) {
+  .sp-btn:hover:not(:disabled):not([aria-disabled='true']),
+  .sp-chip-btn:hover:not(:disabled):not([aria-pressed='true']) {
+    transform: translateY(-2px);
+    background: var(--lg-fill-hover);
+    border-color: rgba(255, 255, 255, 0.8);
+    box-shadow: var(--lg-rim), var(--lg-shadow-hover);
+    transition-duration: 180ms, 180ms, 180ms, 180ms, 180ms;
+    transition-timing-function: var(--lg-ease);
+  }
+  .sp-btn:hover:not(:disabled)::before,
+  .sp-chip-btn:hover:not(:disabled)::before {
+    opacity: 1;
+  }
+  .sp-btn:hover:not(:disabled)::after,
+  .sp-chip-btn:hover:not(:disabled)::after {
+    animation: sp-sheen 600ms var(--lg-ease) 1;
+  }
+}
+@keyframes sp-sheen {
+  0% { opacity: 0; transform: translateX(-120%) skewX(-18deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(260%) skewX(-18deg); }
 }
 
-.sp-btn:active:not(:disabled) {
+/* Press: squish fast; the click still fires on release (native click, never on pointerdown). */
+.sp-btn:active:not(:disabled):not([aria-disabled='true']),
+.sp-chip-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
+  box-shadow: var(--lg-rim), var(--lg-shadow-press);
   filter: brightness(0.96);
+  transition-duration: 90ms;
+  transition-timing-function: var(--lg-ease);
+}
+.sp-btn:active:not(:disabled)::before,
+.sp-chip-btn:active:not(:disabled)::before {
+  opacity: 0.4;
 }
 
-.sp-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.sp-btn:focus-visible,
+.sp-chip-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--lg-rim), var(--lg-shadow), 0 0 0 2px var(--bg-paper), 0 0 0 4px var(--accent), 0 0 14px 4px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
+/* Variants */
 .sp-btn--primary {
-  background-color: var(--accent);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background: var(--lg-primary-fill);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: var(--lg-primary-ink);
+  text-shadow: 0 1px 1px rgba(0, 30, 25, 0.35);
+  --lg-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 38%, transparent);
+  --lg-shadow-hover: 0 12px 32px color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--lg-rim), var(--lg-shadow);
 }
-
-.sp-btn--primary:hover:not(:disabled) {
-  background-color: var(--accent-hover);
-  border-color: var(--accent-border);
-  color: var(--accent-ink);
+@media (hover: hover) and (pointer: fine) {
+  .sp-btn--primary:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--lg-primary-fill-hover);
+    border-color: rgba(255, 255, 255, 0.65);
+    color: var(--lg-primary-ink);
+  }
 }
 
 .sp-btn--danger {
-  background-color: var(--danger-tint);
-  border-color: var(--danger);
-  color: var(--danger);
-  box-shadow: none;
+  background: var(--lg-danger-fill);
+  border-color: color-mix(in srgb, var(--danger) 45%, rgba(255, 255, 255, 0.5));
+  color: var(--lg-danger-ink);
+  --lg-shadow: 0 8px 24px color-mix(in srgb, var(--danger) 26%, transparent);
+  --lg-shadow-hover: 0 12px 30px color-mix(in srgb, var(--danger) 38%, transparent);
+  box-shadow: var(--lg-rim), var(--lg-shadow);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sp-btn--danger:hover:not(:disabled):not([aria-disabled='true']) {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.04)),
+      color-mix(in srgb, var(--danger) 30%, transparent);
+    border-color: color-mix(in srgb, var(--danger) 65%, rgba(255, 255, 255, 0.5));
+  }
 }
 
-.sp-btn--danger:hover:not(:disabled) {
-  background-color: var(--danger);
-  color: var(--accent-ink);
-}
-
+/* Ghost / icon: nearly transparent; the glass layer appears on hover */
 .sp-btn--ghost {
-  background-color: transparent;
+  background: transparent;
   border-color: transparent;
-  color: var(--ink);
   box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  text-shadow: none;
+  color: var(--ink);
 }
-
-.sp-btn--ghost:hover:not(:disabled) {
-  background-color: var(--bg-subtle);
-  border-color: var(--border);
+@media (hover: hover) and (pointer: fine) {
+  .sp-btn--ghost:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--lg-fill);
+    border-color: var(--lg-border);
+    box-shadow: var(--lg-rim), var(--lg-shadow-hover);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+  }
+}
+.sp-btn--ghost:active:not(:disabled) {
+  background: var(--lg-fill);
 }
 
 .sp-btn--sm {
   min-height: 34px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   font-size: var(--text-xs);
+  border-radius: 12px;
+}
+.sp-btn--lg {
+  min-height: 46px;
+  padding: 10px 24px;
+  font-size: var(--text-base);
+  border-radius: 999px;
 }
 
-.sp-btn--lg {
-  min-height: 44px;
-  padding: 10px 20px;
-  font-size: var(--text-base);
+/* Disabled: flat and dim, no hover or press */
+.sp-btn:disabled,
+.sp-btn[aria-disabled='true'],
+.sp-chip-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+  box-shadow: var(--lg-rim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sp-btn:disabled::before,
+.sp-btn:disabled::after,
+.sp-chip-btn:disabled::before,
+.sp-chip-btn:disabled::after {
+  display: none;
+}
+
+/* Chip / toggle buttons (aria-pressed = selected) */
+.sp-chip-btn {
+  min-height: 32px;
+  padding: 5px 14px;
+  font-size: var(--text-xs);
+  border-radius: 999px;
+}
+.sp-chip-btn[aria-pressed='true'],
+.sp-chip-btn[data-active='true'] {
+  background: var(--lg-primary-fill);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: var(--lg-primary-ink);
+  text-shadow: 0 1px 1px rgba(0, 30, 25, 0.35);
+  box-shadow: var(--lg-rim), 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* Async states (set by Button.jsx): spinner keeps the width fixed, check morph on success, shake on error */
+.sp-btn__spinner {
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: sp-spin 700ms linear infinite;
+}
+@keyframes sp-spin {
+  to { transform: rotate(360deg); }
+}
+.sp-btn__check {
+  width: 1.2em;
+  height: 1.2em;
+  stroke: currentColor;
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: sp-check 320ms var(--lg-ease) forwards;
+}
+@keyframes sp-check {
+  to { stroke-dashoffset: 0; }
+}
+.sp-btn--shake {
+  animation: sp-shake 360ms var(--lg-ease);
+}
+@keyframes sp-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
 }
 
 @media (max-width: 767px) {
   .sp-btn,
   .sp-btn--sm {
     min-height: 44px;
+  }
+}
+
+/* Touch: no hover effects (hover media is gated above); press squish and ripple only. */
+
+/* Fallback when backdrop-filter is unsupported or the user prefers reduced transparency */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sp-btn:not(.sp-btn--primary):not(.sp-btn--danger),
+  .sp-chip-btn:not([aria-pressed='true']) {
+    background: color-mix(in srgb, var(--bg-paper) 92%, var(--ink) 4%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sp-btn,
+  .sp-chip-btn {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .sp-btn:not(.sp-btn--primary):not(.sp-btn--danger):not(.sp-btn--ghost),
+  .sp-chip-btn:not([aria-pressed='true']) {
+    background: color-mix(in srgb, var(--bg-paper) 94%, var(--ink) 4%);
+  }
+  .sp-btn--primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    text-shadow: none;
+  }
+  .sp-btn--danger {
+    background: color-mix(in srgb, var(--bg-paper) 85%, var(--danger) 15%);
+  }
+  .sp-btn::before,
+  .sp-btn::after,
+  .sp-chip-btn::before,
+  .sp-chip-btn::after {
+    display: none;
+  }
+}
+
+/* Reduced motion: no lift, spring, sheen or ripple; just a short fade */
+@media (prefers-reduced-motion: reduce) {
+  .sp-btn,
+  .sp-chip-btn {
+    transition: opacity 120ms linear, background 120ms linear, color 120ms linear;
+  }
+  .sp-btn:hover:not(:disabled),
+  .sp-btn:active:not(:disabled),
+  .sp-chip-btn:hover:not(:disabled),
+  .sp-chip-btn:active:not(:disabled) {
+    transform: none;
+  }
+  .sp-btn::after,
+  .sp-chip-btn::after,
+  .sp-ripple,
+  .sp-btn--shake {
+    animation: none;
+    display: none;
+  }
+  .sp-btn__spinner {
+    animation-duration: 1.6s;
+  }
+}
+
+/* ---- Segmented controls / tabs: a glass thumb glides to the active option ---- */
+.sp-seg {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-fill);
+  box-shadow: var(--lg-rim);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+.sp-seg__thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--lg-primary-fill);
+  box-shadow: var(--lg-rim), 0 6px 16px color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: transform 280ms var(--lg-spring), width 280ms var(--lg-spring), height 280ms var(--lg-spring), opacity 150ms linear;
+}
+.sp-seg > .sp-btn,
+.sp-seg > .sp-chip-btn,
+.sp-seg > .sp-tab {
+  z-index: 1;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 999px;
+  text-shadow: none;
+}
+.sp-seg > .sp-btn--primary,
+.sp-seg > [aria-pressed='true'],
+.sp-seg > [aria-selected='true'],
+.sp-seg > [data-state='active'] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--lg-primary-ink);
+  text-shadow: 0 1px 1px rgba(0, 30, 25, 0.35);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sp-seg > .sp-btn:hover:not(:disabled),
+  .sp-seg > .sp-chip-btn:hover:not(:disabled),
+  .sp-seg > .sp-tab:hover:not(:disabled) {
+    transform: none;
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    box-shadow: none;
+  }
+  .sp-seg > .sp-btn--primary:hover:not(:disabled),
+  .sp-seg > [aria-pressed='true']:hover,
+  .sp-seg > [aria-selected='true']:hover,
+  .sp-seg > [data-state='active']:hover {
+    background: transparent;
+  }
+}
+/* Tab triggers (Radix) */
+.sp-tab {
+  position: relative;
+  overflow: hidden;
+  padding: 6px 14px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 180ms var(--lg-ease), background 180ms var(--lg-ease);
+}
+.sp-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-paper), 0 0 0 4px var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-seg__thumb {
+    transition: opacity 120ms linear;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sp-seg {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: color-mix(in srgb, var(--bg-paper) 94%, var(--ink) 4%);
   }
 }

@@ -25,7 +25,7 @@ const testAttemptSchema = new mongoose.Schema(
     subject: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Subject',
-      required: true,
+      default: null, // null after a reset that kept the test history
     },
     exam: {
       type: mongoose.Schema.Types.ObjectId,
