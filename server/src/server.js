@@ -35,6 +35,9 @@ async function shutdown() {
   process.exit(0);
 }
 
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason instanceof Error ? reason.stack || reason.message : reason);
+});
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 

@@ -9,6 +9,7 @@ const router = express.Router();
 router.use(requireAuth);
 router.post('/parse', controller.uploadTimetableFile, controller.parseTimetable);
 router.get('/jobs/:id', controller.getJob);
+router.delete('/jobs/:id', controller.cancelJob);
 router.post('/import', validate(importSchema), controller.importTimetable);
 router.post('/undo', validate(undoSchema), controller.undoImport);
 

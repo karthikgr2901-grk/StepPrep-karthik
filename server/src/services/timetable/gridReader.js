@@ -212,17 +212,20 @@ function findGrid({ data, w, h }) {
 
 async function getWorker() {
   const Tesseract = require('tesseract.js');
-  const worker = await Tesseract.createWorker('eng', 1, { cachePath: os.tmpdir(), logger: () => {} });
+  const worker = await Promise.race([
+    Tesseract.createWorker('eng', 1, { cachePath: os.tmpdir(), logger: () => {} }),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('OCR engine start timed out')), 40000)),
+  ]);
   await worker.setParameters({ preserve_interword_spaces: '1' });
   return worker;
 }
 
-const OCR_WORKERS = Math.max(1, Number(process.env.TIMETABLE_OCR_WORKERS) || 4);
+const OCR_WORKERS = Math.max(1, Number(process.env.TIMETABLE_OCR_WORKERS) || 2);
 
 // Starting a Tesseract worker costs seconds (it loads the language data), reading a cell costs milliseconds.
 // So workers live in a shared pool that is reused by every page and request, and shut down after a quiet minute.
 const pool = { idle: [], total: 0, waiters: [], timer: null };
-const POOL_IDLE_MS = 60000;
+const POOL_IDLE_MS = 15000; // free the memory soon after a read
 
 function armIdleTimer() {
   clearTimeout(pool.timer);

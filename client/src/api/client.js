@@ -5,7 +5,7 @@ const baseURL = import.meta.env.VITE_API_URL || '/api/v1';
 export const apiClient = axios.create({
   baseURL,
   withCredentials: true,
-  timeout: 20000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -13,48 +13,75 @@ export const apiClient = axios.create({
 
 let refreshPromise = null;
 
-// Free hosting puts the API to sleep; the first request can take 30-60 s or fail with 502/503/504.
-// Idempotent GETs are retried with backoff and the UI is told so it can show "Waking up the server...".
-const RETRY_DELAYS = import.meta.env.MODE === 'test' ? [] : [1500, 3500, 7000, 12000];
-let wakeCount = 0;
-const emitWake = (waking) => {
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sp:api-waking', { detail: { waking } }));
+// Free hosting puts the API to sleep: the first request can take 30-60 s or fail with 502/503/504.
+// Idempotent GETs are retried ONLY for a network error, 502, 503 or 504, at most 6 times (2, 4, 8, 15, 20, 30 s) and for at
+// most ~90 s in total. The UI is told (with the attempt number) so it can say "Waking up the server... attempt 2 of 6".
+// Anything else (401, 403, 404, 413, 415, 500, a cancelled request) is never retried and never swallowed.
+export const COLD_RETRY_DELAYS = import.meta.env.MODE === 'test' ? [] : [2000, 4000, 8000, 15000, 20000, 30000];
+export const COLD_RETRY_BUDGET_MS = 90000;
+const wakers = new Set();
+const emitWake = (waking, attempt = 0) => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sp:api-waking', { detail: { waking, attempt, max: COLD_RETRY_DELAYS.length } }));
+  }
 };
-const isColdStartError = (error) => {
+export const isColdStartError = (error) => {
+  if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') return false;
   const status = error.response?.status;
-  return !error.response ? error.code !== 'ERR_CANCELED' : status === 502 || status === 503 || status === 504;
+  return !error.response ? true : status === 502 || status === 503 || status === 504;
 };
+const sleepAbortable = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' }));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        reject(Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' }));
+      },
+      { once: true }
+    );
+    return undefined;
+  });
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.config?._wakeId) {
+      wakers.delete(response.config._wakeId);
+      if (!wakers.size) emitWake(false);
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
     const status = error.response?.status;
     const reqUrl = originalRequest?.url || '';
 
-    if (
-      originalRequest &&
-      (originalRequest.method || 'get').toLowerCase() === 'get' &&
-      isColdStartError(error) &&
-      (originalRequest._coldTry || 0) < RETRY_DELAYS.length
-    ) {
+    if (originalRequest && (originalRequest.method || 'get').toLowerCase() === 'get' && !originalRequest._noColdRetry && isColdStartError(error)) {
       const attempt = originalRequest._coldTry || 0;
-      originalRequest._coldTry = attempt + 1;
-      if (attempt === 0) wakeCount += 1;
-      emitWake(true);
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS[attempt]));
-      try {
-        const res = await apiClient(originalRequest);
-        wakeCount = Math.max(0, wakeCount - 1);
-        if (wakeCount === 0) emitWake(false);
-        return res;
-      } catch (retryError) {
-        if (originalRequest._coldTry >= RETRY_DELAYS.length) {
-          wakeCount = Math.max(0, wakeCount - 1);
-          if (wakeCount === 0) emitWake(false);
+      originalRequest._coldStart = originalRequest._coldStart || Date.now();
+      originalRequest._wakeId = originalRequest._wakeId || `w${Math.random().toString(36).slice(2)}`;
+      const delay = COLD_RETRY_DELAYS[attempt];
+      const withinBudget = delay !== undefined && Date.now() - originalRequest._coldStart + delay <= COLD_RETRY_BUDGET_MS;
+      if (withinBudget) {
+        originalRequest._coldTry = attempt + 1;
+        wakers.add(originalRequest._wakeId);
+        emitWake(true, attempt + 1);
+        try {
+          await sleepAbortable(delay, originalRequest.signal);
+          return await apiClient(originalRequest);
+        } catch (retryError) {
+          // Whatever ended the retries (cancel, final failure), the banner must not stay up.
+          if (retryError?.code === 'ERR_CANCELED' || !isColdStartError(retryError) || (originalRequest._coldTry || 0) >= COLD_RETRY_DELAYS.length) {
+            wakers.delete(originalRequest._wakeId);
+            if (!wakers.size) emitWake(false);
+          }
+          throw retryError;
         }
-        throw retryError;
       }
+      wakers.delete(originalRequest._wakeId);
+      if (!wakers.size) emitWake(false);
     }
 
     const skipRefresh =

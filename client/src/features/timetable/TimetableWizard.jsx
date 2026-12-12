@@ -2,6 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwise, ArrowCounterClockwise, Camera, FilePdf, UploadSimple, Warning } from '@phosphor-icons/react';
 import { Button, Input, Modal, Select, useToast } from '../../components';
 import { timetableApi } from '../../api/timetableApi';
+
+const loadLocalReader = () => import('./local');
+// Server failures where reading on the student's own device is worth trying (never for login, size or type errors).
+const canReadOnDevice = (err, file) =>
+  /pdf|image/i.test(file?.type || '') || /\.(pdf|jpe?g|png|webp)$/i.test(file?.name || '')
+    ? !err || err.status === 0 || err.status >= 500 || ['timeout', 'NO_RESPONSE', 'READ_FAILED', 'OCR_FAILED', 'TIMEOUT', 'BAD_MODEL_OUTPUT'].includes(err.code)
+    : false;
+
+function explainError(err) {
+  const s = err?.status;
+  if (s === 401) return { message: 'Your login expired. Sign in again, then upload the file again.', login: true };
+  if (s === 413 || err?.code === 'FILE_TOO_LARGE') return { message: 'That file is too large. The maximum size is 15 MB.' };
+  if (s === 415 || err?.code === 'UNSUPPORTED_FILE') return { message: err.message || 'That file type is not supported. Use a PDF, photo, screenshot or DOCX.' };
+  if (s === 0 || err?.code === 'NO_RESPONSE') return { message: "The server didn't respond. Check your connection, or read the file on this device." };
+  if (err?.code === 'timeout' || err?.code === 'TIMEOUT' || s === 504) return { message: "The server didn't respond in time." };
+  if (s >= 500) return { message: `The server had a problem reading this file${err?.code ? ` (${err.code})` : ''}.` };
+  return { message: err?.message || 'Something went wrong while reading the file.' };
+}
 import {
   durationFrom,
   endFrom,
@@ -150,6 +168,9 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
   const [rescanning, setRescanning] = useState(false);
   const [rescanPage, setRescanPage] = useState(1);
   const abortRef = useRef(null);
+  const jobRef = useRef(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');
   const phaseTimers = useRef([]);
   const [rows, setRows] = useState([]);
   const [fileIds, setFileIds] = useState([]);
@@ -228,12 +249,14 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
   const cancelReading = () => {
     runRef.current += 1;
     abortRef.current?.abort();
+    if (jobRef.current) timetableApi.cancelJob(jobRef.current); // stop the server job and remove the file
+    jobRef.current = null;
     phaseTimers.current.forEach(clearTimeout);
     setReadError(null);
     setStep(1);
   };
 
-  const readFiles = useCallback(async () => {
+  const readFiles = useCallback(async (forceDevice = false) => {
     runRef.current += 1;
     const run = runRef.current;
     abortRef.current?.abort();
@@ -244,12 +267,8 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
     setReadError(null);
     setPhase('uploading');
     setProgress({ pct: 0, label: 'Uploading…' });
-    const startPhases = () => {
-      // The server reads in one request, so these steps follow its usual order of work.
-      phaseTimers.current.forEach(clearTimeout);
-      setPhase('preparing');
-      phaseTimers.current = [setTimeout(() => setPhase('reading'), 1500), setTimeout(() => setPhase('finding'), 9000)];
-    };
+    // Stages follow what the server REPORTS (job stage), never timers.
+    const STAGE_TO_PHASE = { queued: 'preparing', saved: 'preparing', rendering: 'preparing', reading: 'reading', validating: 'finding', done: 'finding' };
     const collected = [];
     const ids = [];
     const notes = [];
@@ -265,29 +284,61 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
         let file = entry.file;
         const edited = entry.rotation !== 0 || Object.values(entry.crop).some((v) => v > 0);
         if (entry.editable && edited) file = await renderEdited(entry.file, entry.rotation, entry.crop);
-        const res = await timetableApi.parse(
-          file,
-          (pct) => {
-            if (runRef.current !== run) return;
-            setProgress({ pct, label: 'Uploading…' });
-            if (pct >= 100) startPhases();
-          },
-          controller.signal,
-          {
-            onStatus: ({ pagesDone, pagesTotal, found, waking }) => {
+        const deviceRead = async (reason) => {
+          setPhase('reading');
+          const { readOnDevice } = await loadLocalReader();
+          const out = await readOnDevice(file, {
+            signal: controller.signal,
+            dateOrder: order,
+            today: new Date().toISOString().slice(0, 10),
+            onProgress: ({ page, pages, found }) => {
               if (runRef.current !== run) return;
-              if (waking) {
-                setProgress({ pct: 100, label: 'Waking up the server…' });
-                return;
-              }
-              if (!pagesTotal) return;
-              const f = collected.length + found;
-              setProgress({ pct: 100, label: `Page ${Math.min(pagesDone + 1, pagesTotal)} of ${pagesTotal} · ${f} exam${f === 1 ? '' : 's'} found` });
+              setProgress({ pct: 100, label: `Reading page ${page} of ${pages} on your device… ${found} exam${found === 1 ? '' : 's'} found${reason ? '' : ''}` });
             },
+          });
+          return out;
+        };
+        let res;
+        if (forceDevice) {
+          res = await deviceRead('');
+        } else {
+          try {
+            res = await timetableApi.parse(
+              file,
+              (pct) => {
+                if (runRef.current !== run) return;
+                setProgress({ pct, label: 'Uploading…' });
+                if (pct >= 100) setPhase('preparing');
+              },
+              controller.signal,
+              {
+                onJob: (id) => {
+                  jobRef.current = id;
+                },
+                onStatus: ({ stage, pagesDone, pagesTotal, found, waking }) => {
+                  if (runRef.current !== run) return;
+                  if (waking) {
+                    setProgress({ pct: 100, label: `Waking up the server… attempt ${waking.attempt} of ${waking.max}` });
+                    return;
+                  }
+                  if (stage) setPhase(STAGE_TO_PHASE[stage] || 'preparing');
+                  const f = collected.length + (found || 0);
+                  if (pagesTotal) setProgress({ pct: 100, label: `Page ${Math.min((pagesDone || 0) + 1, pagesTotal)} of ${pagesTotal} · ${f} exam${f === 1 ? '' : 's'} found` });
+                },
+              }
+            );
+          } catch (serverErr) {
+            if (runRef.current !== run || serverErr?.code === 'ERR_CANCELED') throw serverErr;
+            if (serverErr?.fileId) ids.push(serverErr.fileId);
+            if (!canReadOnDevice(serverErr, file)) throw serverErr;
+            // The server failed or timed out: read it on this device instead of leaving the student waiting.
+            notes.push('The server could not read this file, so it was read on your device. Please double-check the rows.');
+            res = await deviceRead('server');
           }
-        );
+        }
+        jobRef.current = null;
         if (runRef.current !== run) return;
-        ids.push(res.fileId);
+        if (res.fileId) ids.push(res.fileId);
         order = res.dateOrder || order;
         if (res.warning) notes.push(res.warning);
         if (res.status === 'no_rows') {
@@ -306,13 +357,16 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
     }
     phaseTimers.current.forEach(clearTimeout);
     if (runRef.current !== run) return;
+    if (ids.length) setFileIds(ids);
     if (!collected.length) {
       if (lastError) {
-        const timedOut = lastError.code === 'REQUEST_FAILED' && /timed out/i.test(lastError.message);
+        const ex = explainError(lastError);
         setReadError({
-          message: timedOut ? 'Reading took too long. Please try again.' : lastError.message,
+          message: ex.message,
+          login: ex.login,
           code: lastError.code,
-          retriable: Boolean(lastError.details?.retriable) || timedOut || lastError.status === 0,
+          canDevice: canReadOnDevice(lastError, entries[entries.length - 1]?.file),
+          retriable: !ex.login,
         });
       } else {
         // Reading worked but nothing looked like an exam row.
@@ -336,6 +390,44 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
     setRows(built);
     setStep(3);
   }, [entries, subjects, toast]);
+
+  const applyPaste = async () => {
+    const { parsePastedTable } = await loadLocalReader();
+    const parsed = parsePastedTable(pasteText, { dateOrder });
+    if (!parsed.length) {
+      toast.warning('No exam rows found in that text. Use one row per line: date, time, code, subject name.');
+      return;
+    }
+    const grouped = false;
+    const built = parsed.map((r) => buildRow(r, 0, subjects, grouped));
+    if (built.some((r) => r.codeMatched)) built.forEach((r) => { r.selected = r.codeMatched && !r.needsDate; });
+    setRows((prev) => [...prev, ...built].sort(byWhen));
+    setReadError(null);
+    setPasteOpen(false);
+    setPasteText('');
+    setStep(3);
+  };
+
+  const pastePanel = (
+    <div className="subtle-panel stack-2" style={{ textAlign: 'left', width: '100%' }}>
+      <label className="text-sm" htmlFor="tt-paste">
+        Paste rows copied from the timetable: date, time, subject code, subject name (one per line; tabs, commas or spaces both work).
+      </label>
+      <textarea
+        id="tt-paste"
+        className="sp-input"
+        rows={6}
+        placeholder={'21.12.2026  2:00 PM to 4:00 PM  BDRSA501  Design of Reinforced Concrete Structures'}
+        value={pasteText}
+        onChange={(e) => setPasteText(e.target.value)}
+      />
+      <div className="row-wrap">
+        <Button variant="primary" size="sm" onClick={applyPaste} disabled={!pasteText.trim()}>
+          Add these rows
+        </Button>
+      </div>
+    </div>
+  );
 
   const enterManually = () => {
     // Open the editable table empty, keeping the uploaded file so it is filed in the Library after import.
@@ -630,7 +722,7 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
 
             <div className="tt-footer">
               <Button onClick={onClose}>Cancel</Button>
-              <Button variant="primary" onClick={readFiles} disabled={entries.length === 0}>
+              <Button variant="primary" onClick={() => readFiles()} disabled={entries.length === 0}>
                 Read timetable
               </Button>
             </div>
@@ -659,7 +751,7 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                 >
                   <span className={phase === 'uploading' ? '' : 'tt-progress--busy'} style={{ width: phase === 'uploading' ? `${progress.pct}%` : '100%' }} />
                 </div>
-                {phase !== 'uploading' && progress.label.startsWith('Page') && (
+                {progress.label && progress.label !== 'Uploading…' && (
                   <p className="text-sm" style={{ margin: 0 }} role="status">
                     {progress.label}
                   </p>
@@ -683,13 +775,24 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                     : readError.message}
                 </p>
                 <div className="row-wrap" style={{ justifyContent: 'center' }}>
-                  {!readError.noRows && readError.retriable && (
-                    <Button variant="primary" onClick={readFiles}>
+                  {readError.login && (
+                    <Button variant="primary" onClick={() => window.location.assign('/login')}>
+                      Sign in again
+                    </Button>
+                  )}
+                  {!readError.noRows && !readError.login && readError.retriable && (
+                    <Button variant="primary" onClick={() => readFiles()}>
                       Try again
                     </Button>
                   )}
+                  {!readError.login && (readError.canDevice || readError.noRows) && (
+                    <Button onClick={() => readFiles(true)}>Read it on this device</Button>
+                  )}
+                  <Button onClick={enterManually}>Add exams manually</Button>
+                  <Button onClick={() => setPasteOpen((v) => !v)} aria-expanded={pasteOpen}>
+                    Paste a table
+                  </Button>
                   <Button
-                    variant={!readError.noRows && readError.retriable ? undefined : 'primary'}
                     onClick={() => {
                       setReadError(null);
                       setStep(1);
@@ -697,19 +800,8 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                   >
                     Try another file
                   </Button>
-                  {readError.noRows ? (
-                    <Button onClick={enterManually}>Enter rows manually</Button>
-                  ) : (
-                    <Button
-                      onClick={() => {
-                        onClose();
-                        onAddManually?.();
-                      }}
-                    >
-                      Add manually
-                    </Button>
-                  )}
                 </div>
+                {pasteOpen && pastePanel}
                 {readError.noRows && (
                   <details className="tt-raw">
                     <summary>Show what we read</summary>
@@ -741,6 +833,9 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                 )}
                 <Button size="sm" onClick={addBlankRow}>
                   Add missing row
+                </Button>
+                <Button size="sm" aria-expanded={pasteOpen} onClick={() => setPasteOpen((v) => !v)}>
+                  Paste a table
                 </Button>
                 <Button size="sm" aria-pressed={showSource} onClick={() => setShowSource((v) => !v)}>
                   {showSource ? 'Hide what we read' : 'Show what we read'}
@@ -786,6 +881,8 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                 </select>
               </div>
             )}
+
+            {pasteOpen && pastePanel}
 
             {readNote && (
               <div className="subtle-panel text-sm" role="status">

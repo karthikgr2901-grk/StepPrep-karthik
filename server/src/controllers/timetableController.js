@@ -53,7 +53,37 @@ function uploadTimetableFile(req, res, next) {
 const EXT_FOR_TYPE = { pdf: '.pdf', png: '.png', jpeg: '.jpg', webp: '.webp', heic: '.heic', docx: '.docx' };
 
 /** Core of a read: everything the old request handler did, minus the HTTP plumbing. Returns the response payload. */
-async function performParse({ file, userId, query, headers, signal, reqId, onPage }) {
+/** The real type decides the stored extension and MIME, not the uploaded name. Renames the file on disk and files it in the Library. */
+async function saveToLibrary(file, userId, pending) {
+  const nameExt = extOf(file.originalname);
+  const buf = fs.readFileSync(file.path).subarray(0, 2048);
+  const detected = detectType(buf, nameExt);
+  const ext = EXT_FOR_TYPE[detected] || nameExt;
+  const format = LIBRARY_FORMATS[ext] || LIBRARY_FORMATS['.pdf'];
+  let storedName = file.filename;
+  if (extOf(storedName) !== ext) {
+    storedName = storedName.replace(/\.[^.]*$/, '') + ext;
+    const newPath = path.join(path.dirname(file.path), storedName);
+    await fsp.rename(file.path, newPath);
+    file.path = newPath;
+    file.filename = storedName;
+  }
+  return LibraryItem.create({
+    user: userId,
+    kind: 'file',
+    type: 'Timetable',
+    category: format.category,
+    title: `Exam timetable ${toDateKey(new Date())}`,
+    originalName: file.originalname.slice(0, 200),
+    storedName,
+    mime: format.mime,
+    ext,
+    size: file.size,
+    pending,
+  });
+}
+
+async function performParse({ file, userId, query, headers, signal, reqId, onPage, onStage, existingItem }) {
   const t0 = Date.now();
   logStage(reqId, 'upload_received', { bytes: file.size });
   const nameExt = extOf(file.originalname);
@@ -88,6 +118,7 @@ async function performParse({ file, userId, query, headers, signal, reqId, onPag
       onlyPage: Number(query.page) > 0 ? Number(query.page) : null,
       strict: query.strict === '1',
       onPage,
+      onStage,
     });
   } catch (err) {
     if (err instanceof TimetableError) {
@@ -117,31 +148,7 @@ async function performParse({ file, userId, query, headers, signal, reqId, onPag
     };
   }
 
-  // The real type decides the stored extension and MIME, not the uploaded name.
-  const buf = fs.readFileSync(file.path).subarray(0, 2048);
-  const detected = detectType(buf, nameExt);
-  const ext = EXT_FOR_TYPE[detected] || nameExt;
-  const format = LIBRARY_FORMATS[ext] || LIBRARY_FORMATS['.pdf'];
-  let storedName = file.filename;
-  if (extOf(storedName) !== ext) {
-    storedName = storedName.replace(/\.[^.]*$/, '') + ext;
-    await fsp.rename(file.path, path.join(path.dirname(file.path), storedName));
-  }
-
-  // Keep the file (pending) so it can be filed in the Library after a successful import.
-  const item = await LibraryItem.create({
-    user: userId,
-    kind: 'file',
-    type: 'Timetable',
-    category: format.category,
-    title: `Exam timetable ${toDateKey(new Date())}`,
-    originalName: file.originalname.slice(0, 200),
-    storedName,
-    mime: format.mime,
-    ext,
-    size: file.size,
-    pending: true,
-  });
+  const item = existingItem || (await saveToLibrary(file, userId, true));
 
   logStage(reqId, 'rows_validated', { rows: result.rows.length, status: result.status, method: result.method });
   const subjects = await Subject.find({ user: userId }).select('name code colorTag');
@@ -172,6 +179,10 @@ const sweepJobs = () => {
   for (const [id, j] of jobs) if (j.updatedAt < cutoff) jobs.delete(id);
 };
 
+const JOB_LIMIT_MS = Number(process.env.TIMETABLE_JOB_LIMIT_MS) || 80000;
+const STAGE_PERCENT = { queued: 5, saved: 10, rendering: 25, reading: 55, validating: 90, done: 100 };
+const FINISHED = new Set(['done', 'failed', 'cancelled']);
+
 async function startJob(req, res, next) {
   const file = req.file;
   try {
@@ -179,76 +190,131 @@ async function startJob(req, res, next) {
     sweepJobs();
     const reqId = crypto.randomBytes(4).toString('hex');
     const jobId = crypto.randomBytes(12).toString('hex');
+    const detected = detectType(fs.readFileSync(file.path).subarray(0, 2048), extOf(file.originalname));
+    if (!detected || detected === 'xlsx') {
+      throw new ApiError(415, 'This file type is not supported. Upload a PDF, photo, screenshot or DOCX.', null, 'UNSUPPORTED_FILE');
+    }
+    // The upload is filed in the Library straight away, so the student never loses it even if reading fails.
+    const item = await saveToLibrary(file, req.userId, false);
     const job = {
       id: jobId,
       user: String(req.userId),
-      status: 'running',
+      status: 'queued',
+      stage: 'queued',
       pagesDone: 0,
       pagesTotal: null,
       rows: [],
       result: null,
       error: null,
+      fileId: item._id,
+      itemId: item._id,
+      filePath: file.path,
+      controller: new AbortController(),
       updatedAt: Date.now(),
     };
     jobs.set(jobId, job);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 150000);
+    const setStage = (stage) => {
+      if (FINISHED.has(job.status)) return;
+      job.stage = stage;
+      job.status = 'running';
+      job.updatedAt = Date.now();
+    };
+    setStage('saved');
+    const fail = (error) => {
+      if (FINISHED.has(job.status)) return;
+      job.status = 'failed';
+      job.error = error;
+      job.updatedAt = Date.now();
+      console.warn(`[timetable] job ${jobId} failed at stage "${job.stage}": ${error.code} ${error.message}`);
+      job.controller.abort();
+    };
+    // Hard limit: whatever the reader is doing (even if it is stuck), the job ends as "failed: timeout".
+    const timer = setTimeout(
+      () => fail({ message: 'Reading took too long.', code: 'timeout', status: 504, retriable: true }),
+      JOB_LIMIT_MS
+    );
     const query = { ...req.query };
     const headers = { 'accept-language': req.headers['accept-language'] };
-    const userId = req.userId;
 
-    performParse({
-      file,
-      userId,
-      query,
-      headers,
-      signal: controller.signal,
-      reqId,
-      onPage: ({ pagesDone, pagesTotal, rows }) => {
-        job.pagesDone = pagesDone;
-        job.pagesTotal = pagesTotal;
-        job.rows = rows;
-        job.updatedAt = Date.now();
-      },
-    })
-      .then(({ payload, keep }) => {
+    (async () => {
+      try {
+        const { payload } = await performParse({
+          file,
+          userId: req.userId,
+          query,
+          headers,
+          signal: job.controller.signal,
+          reqId,
+          existingItem: item,
+          onStage: setStage,
+          onPage: ({ pagesDone, pagesTotal, rows }) => {
+            job.pagesDone = pagesDone;
+            job.pagesTotal = pagesTotal;
+            job.rows = rows;
+            job.updatedAt = Date.now();
+          },
+        });
+        if (FINISHED.has(job.status)) return;
         job.status = 'done';
+        job.stage = 'done';
         job.result = payload;
-        if (!keep && file?.path) fsp.unlink(file.path).catch(() => {});
-      })
-      .catch((err) => {
-        job.status = 'failed';
-        job.error = {
+      } catch (err) {
+        fail({
           message: err.message || 'Reading failed.',
           code: err.code || 'READ_FAILED',
           status: err.statusCode || err.status || 500,
           retriable: Boolean(err.details?.retriable),
-        };
-        if (file?.path) fsp.unlink(file.path).catch(() => {});
-      })
-      .finally(() => {
+        });
+      } finally {
         clearTimeout(timer);
         job.updatedAt = Date.now();
-      });
+      }
+    })();
 
-    return sendSuccess(res, { jobId, status: 'running' }, 202);
+    return sendSuccess(res, { jobId, status: 'queued', fileId: item._id }, 202);
   } catch (err) {
     if (file?.path) fsp.unlink(file.path).catch(() => {});
     return next(err);
   }
 }
 
-function getJob(req, res, next) {
+function jobFor(req) {
   const job = jobs.get(req.params.id);
-  if (!job || job.user !== String(req.userId)) return next(new ApiError(404, 'This reading job was not found. Upload the file again.', null, 'JOB_NOT_FOUND'));
+  return job && job.user === String(req.userId) ? job : null;
+}
+
+function getJob(req, res, next) {
+  const job = jobFor(req);
+  if (!job) return next(new ApiError(404, 'This reading job was not found. Upload the file again.', null, 'JOB_NOT_FOUND'));
   return sendSuccess(res, {
     status: job.status,
+    stage: job.stage,
+    percent: STAGE_PERCENT[job.stage] || 0,
     pagesDone: job.pagesDone,
     pagesTotal: job.pagesTotal,
+    rowsFoundSoFar: job.rows.length,
     rows: job.status === 'running' ? job.rows : [],
     result: job.result,
     error: job.error,
+    fileId: job.fileId,
   });
+}
+
+/** Cancel: abort the read and remove the file the student just uploaded. */
+async function cancelJob(req, res, next) {
+  try {
+    const job = jobFor(req);
+    if (!job) return sendSuccess(res, { cancelled: false });
+    if (!FINISHED.has(job.status)) {
+      job.status = 'cancelled';
+      job.controller.abort();
+      await LibraryItem.deleteOne({ _id: job.itemId, user: req.userId }).catch(() => {});
+      fsp.unlink(job.filePath).catch(() => {});
+    }
+    return sendSuccess(res, { cancelled: true });
+  } catch (err) {
+    return next(err);
+  }
 }
 
 async function parseTimetable(req, res, next) {
@@ -389,4 +455,4 @@ async function undoImport(req, res, next) {
   }
 }
 
-module.exports = { uploadTimetableFile, parseTimetable, getJob, importTimetable, undoImport };
+module.exports = { uploadTimetableFile, parseTimetable, getJob, cancelJob, importTimetable, undoImport };

@@ -233,7 +233,7 @@ async function askJson(content, opts, reqId) {
 async function readWithModel({ pages, ctx, reqId, signal, strict = false }) {
   const notes = [];
   let expected = 0;
-  const limit = Math.max(1, Number(process.env.TIMETABLE_CONCURRENCY) || 3);
+  const limit = Math.max(1, Number(process.env.TIMETABLE_CONCURRENCY) || 2);
 
   const readPage = async (pageIn, p) => {
     const { image, text } = pageIn;

@@ -1,4 +1,4 @@
-import { apiClient, unwrap } from './client';
+import { apiClient, unwrap, COLD_RETRY_DELAYS } from './client';
 
 function localToday() {
   const d = new Date();
@@ -39,15 +39,28 @@ export async function prepareImage(file) {
 
 const sleep = (ms, signal) =>
   new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('aborted'), { code: 'ERR_CANCELED' }));
     const t = setTimeout(resolve, ms);
     signal?.addEventListener('abort', () => {
       clearTimeout(t);
       reject(Object.assign(new Error('aborted'), { code: 'ERR_CANCELED' }));
     }, { once: true });
+    return undefined;
   });
 
+export const READ_BUDGET_MS = 60000; // the whole reading step, upload included
+const apiError = (status, code, message, retriable = false) => ({
+  isNormalizedApiError: true,
+  status,
+  code,
+  message,
+  details: { retriable },
+});
+
 export const timetableApi = {
+  cancelJob: (jobId) => apiClient.delete(`/timetable/jobs/${jobId}`, { _noColdRetry: true, timeout: 8000 }).then(unwrap).catch(() => null),
   parse: async (file, onProgress, signal, opts = {}) => {
+    const started0 = Date.now();
     file = await prepareImage(file);
     const formData = new FormData();
     formData.append('file', file);
@@ -58,51 +71,59 @@ export const timetableApi = {
       // keep UTC
     }
     if (!opts.rescan) {
-      // Background job: the upload returns at once, then we poll for per-page progress.
-      const startUpload = () => apiClient
-        .post('/timetable/parse', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          params: { tz, today: localToday(), async: 1 },
-          timeout: 60000,
-          signal,
-          onUploadProgress: (e) => {
-            if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100));
-          },
-        })
-        .then(unwrap);
-      // Server asleep? Retry only the start of the upload (network error, 502/503/504) with short backoff; the prepared file is reused.
-      let started;
+      // Background job: the upload returns at once, then we poll the job. Every step is bounded; nothing spins forever.
+      const left = () => READ_BUDGET_MS - (Date.now() - started0);
+      const delays = COLD_RETRY_DELAYS;
+      let job0;
       for (let attempt = 0; ; attempt += 1) {
         try {
-          started = await startUpload();
+          job0 = await apiClient
+            .post('/timetable/parse', formData, {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              params: { tz, today: localToday(), async: 1 },
+              timeout: 30000,
+              signal,
+              onUploadProgress: (ev) => {
+                if (onProgress && ev.total) onProgress(Math.round((ev.loaded / ev.total) * 100));
+              },
+            })
+            .then(unwrap);
           break;
         } catch (err) {
-          const st = err?.status;
-          const cold = st === 0 || st === 502 || st === 503 || st === 504;
-          if (!cold || attempt >= 4 || signal?.aborted) throw err;
-          opts.onStatus?.({ waking: true });
-          await sleep(1500 * (attempt + 1), signal);
+          const cold = err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504;
+          if (!cold || signal?.aborted || attempt >= delays.length || left() < delays[attempt] + 5000) {
+            throw err?.status === 0 ? apiError(0, 'NO_RESPONSE', "The server didn't respond.", true) : err;
+          }
+          opts.onStatus?.({ waking: { attempt: attempt + 1, max: delays.length } });
+          await sleep(delays[attempt], signal);
         }
       }
-      const deadline = Date.now() + 170000;
+      opts.onJob?.(job0.jobId);
       let delay = 600;
-      while (Date.now() < deadline) {
+      let pollFails = 0;
+      while (left() > 0) {
         await sleep(delay, signal);
         delay = Math.min(1500, delay + 200);
-        const job = await apiClient.get(`/timetable/jobs/${started.jobId}`, { signal }).then(unwrap);
-        opts.onStatus?.({ pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, found: job.rows?.length || 0 });
+        let job;
+        try {
+          job = await apiClient.get(`/timetable/jobs/${job0.jobId}`, { signal, timeout: 15000, _noColdRetry: true }).then(unwrap);
+          pollFails = 0;
+        } catch (err) {
+          const cold = err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504;
+          if (!cold) throw err; // 401 (login expired), 404 (job lost after a restart), 403...: say so honestly
+          pollFails += 1;
+          if (pollFails > delays.length) throw apiError(0, 'NO_RESPONSE', "The server didn't respond.", true);
+          opts.onStatus?.({ waking: { attempt: pollFails, max: delays.length } });
+          continue;
+        }
+        opts.onStatus?.({ stage: job.stage, percent: job.percent, pagesDone: job.pagesDone, pagesTotal: job.pagesTotal, found: job.rowsFoundSoFar || 0, fileId: job.fileId });
         if (job.status === 'done') return job.result;
-        if (job.status === 'failed') {
-          throw {
-            isNormalizedApiError: true,
-            status: job.error?.status || 500,
-            code: job.error?.code || 'READ_FAILED',
-            message: job.error?.message || 'Reading failed.',
-            details: { retriable: job.error?.retriable },
-          };
+        if (job.status === 'failed' || job.status === 'cancelled') {
+          throw { ...apiError(job.error?.status || 500, job.error?.code || 'READ_FAILED', job.error?.message || 'Reading failed.', job.error?.retriable), fileId: job.fileId };
         }
       }
-      throw { isNormalizedApiError: true, status: 504, code: 'REQUEST_FAILED', message: 'Reading took too long. Please try again.', details: { retriable: true } };
+      timetableApi.cancelJob(job0.jobId);
+      throw { ...apiError(504, 'timeout', "The server didn't respond in time.", true), fileId: job0.fileId };
     }
     return apiClient
       .post('/timetable/parse', formData, {

@@ -39,7 +39,7 @@ function withDeadline(promise, signal) {
   });
 }
 
-const CONCURRENCY = Math.max(1, Number(process.env.TIMETABLE_CONCURRENCY) || 2);
+const CONCURRENCY = Math.max(1, Number(process.env.TIMETABLE_CONCURRENCY) || 1);
 
 /** Run fn over items with at most `limit` in flight; results keep the input order. */
 async function mapLimit(items, limit, fn) {
@@ -130,7 +130,8 @@ async function readTimetable(opts) {
   return result;
 }
 
-async function readTimetableUncached({ filePath, nameExt = '', dateOrder = 'DMY', locale = 'en', tz = 'UTC', today, signal, reqId, onlyPage = null, strict = false, onPage }, buffer) {
+async function readTimetableUncached({ filePath, nameExt = '', dateOrder = 'DMY', locale = 'en', tz = 'UTC', today, signal, reqId, onlyPage = null, strict = false, onPage, onStage }, buffer) {
+  onStage?.('rendering');
   const type = extract.detectType(buffer, nameExt);
   const ctx = { today: today || new Date().toISOString().slice(0, 10), locale, tz, dateOrder };
   logStage(reqId, 'file_received', { bytes: buffer.length, type, onlyPage, strict });
@@ -176,6 +177,7 @@ async function readTimetableUncached({ filePath, nameExt = '', dateOrder = 'DMY'
   }
 
   // ---------- offline readers, page by page ----------
+  onStage?.('reading');
   const tOffline = Date.now();
   let pagesDone = 0;
   const done = new Array(pages.length).fill(null);
@@ -281,6 +283,7 @@ async function readTimetableUncached({ filePath, nameExt = '', dateOrder = 'DMY'
     rows = [];
   }
 
+  onStage?.('validating');
   const v = validateRows(rows, { hintTexts: pages.map((p) => p.text) });
   logStage(reqId, 'validated', { rows: rows.length, codesFixed: v.codesFixed });
   rows = finalise(dedupe(rows)).sort((a, b) => `${a.date || '9999'} ${a.startTime || ''}`.localeCompare(`${b.date || '9999'} ${b.startTime || ''}`));
