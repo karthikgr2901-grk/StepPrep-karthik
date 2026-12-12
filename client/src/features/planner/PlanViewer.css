@@ -1,12 +1,31 @@
-.sp-plan-week {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-3);
+.sp-pv {
+  container-type: inline-size;
+  container-name: sppv;
+  min-width: 0;
 }
 
-@media (min-width: 1024px) {
+/* Week view: 7 columns side by side; below 900px of available width it becomes a snap-scrolling strip. */
+.sp-plan-week {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 78%);
+  gap: var(--space-3);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: var(--space-2);
+  -webkit-overflow-scrolling: touch;
+}
+
+.sp-plan-week > .sp-plan-day {
+  scroll-snap-align: start;
+}
+
+@container sppv (min-width: 900px) {
   .sp-plan-week {
+    grid-auto-flow: row;
     grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-columns: auto;
+    overflow: visible;
   }
 }
 

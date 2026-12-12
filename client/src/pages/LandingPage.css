@@ -1,0 +1,25 @@
+
+.landing__hero {
+  max-width: 760px;
+}
+
+/* Reserves the story's height before the lazy chunk arrives, so nothing shifts. */
+.landing-story {
+  min-height: 0;
+}
+
+.landing-story__ph {
+  width: 100%;
+  max-width: 1000px;
+  margin-inline: auto;
+  aspect-ratio: 1000 / 680;
+  border-radius: 28px;
+  background: linear-gradient(160deg, var(--bg-subtle), transparent);
+}
+
+@media (max-width: 767px) {
+  .landing-story__ph {
+    max-width: 440px;
+    aspect-ratio: 440 / 585;
+  }
+}

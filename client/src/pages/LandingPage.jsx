@@ -1,127 +1,63 @@
-import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { addDays, format } from 'date-fns';
-import { GlassSurface } from '../components';
-import { PlanViewer } from '../features/planner/PlanViewer';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { ArrowDown } from '@phosphor-icons/react';
+import { Button, GlassSurface } from '../components';
+import './LandingPage.css';
+
+// The notebook and tablet (3D CSS, demo screens, planner) load after the hero has painted.
+const StoryStage = lazy(() => import('../features/landing/StoryStage'));
+
+function StoryPlaceholder() {
+  return <div className="landing-story__ph" aria-hidden="true" />;
+}
 
 export default function LandingPage() {
-  const sampleData = useMemo(() => {
-    const today = new Date();
-    const day0 = format(today, 'yyyy-MM-dd');
-    const day1 = format(addDays(today, 1), 'yyyy-MM-dd');
-    const day2 = format(addDays(today, 2), 'yyyy-MM-dd');
-    const day3 = format(addDays(today, 3), 'yyyy-MM-dd');
-    const day4 = format(addDays(today, 4), 'yyyy-MM-dd');
+  const [loadStory, setLoadStory] = useState(false);
 
-    return {
-      initialDate: day0,
-      sessions: [
-        {
-          _id: 'demo-1',
-          dateKey: day0,
-          startTime: '17:00',
-          durationMin: 50,
-          type: 'learn',
-          status: 'done',
-          topic: { title: 'Limits & Continuity (Prerequisite)' },
-          subject: { name: 'Calculus' },
-          notes: 'Completed foundation block',
-        },
-        {
-          _id: 'demo-2',
-          dateKey: day0,
-          startTime: '18:00',
-          durationMin: 50,
-          type: 'learn',
-          status: 'planned',
-          topic: { title: 'Asymptotic Analysis' },
-          subject: { name: 'Algorithms' },
-          notes: 'Interleaved second subject',
-        },
-        {
-          _id: 'demo-3',
-          dateKey: day1,
-          startTime: '17:00',
-          durationMin: 50,
-          type: 'learn',
-          status: 'planned',
-          topic: { title: 'Differentiation Rules (Unlocked)' },
-          subject: { name: 'Calculus' },
-          notes: 'Scheduled only after Limits',
-        },
-        {
-          _id: 'demo-4',
-          dateKey: day2,
-          startTime: '17:00',
-          durationMin: 30,
-          type: 'revise',
-          status: 'planned',
-          topic: { title: 'Limits & Continuity' },
-          subject: { name: 'Calculus' },
-          notes: 'Spaced revision (+1d/+3d)',
-        },
-        {
-          _id: 'demo-5',
-          dateKey: day3,
-          startTime: '17:00',
-          durationMin: 50,
-          type: 'learn',
-          status: 'planned',
-          topic: { title: 'Graph BFS & Topological Sort' },
-          subject: { name: 'Algorithms' },
-          notes: 'Depends on Asymptotic Analysis',
-        },
-        {
-          _id: 'demo-6',
-          dateKey: day4,
-          startTime: '17:00',
-          durationMin: 30,
-          type: 'final-revise',
-          status: 'planned',
-          topic: { title: 'Differentiation Rules' },
-          subject: { name: 'Calculus' },
-          notes: 'Light revision only. Review exam-day checklist.',
-        },
-      ],
-    };
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 120));
+    const cancel = window.cancelIdleCallback || clearTimeout;
+    const id = idle(() => setLoadStory(true), { timeout: 800 });
+    return () => cancel(id);
   }, []);
 
+  const startPlanning = () => {
+    setLoadStory(true);
+    window.__spStartStory = true;
+    document.getElementById('story')?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'center',
+    });
+    window.dispatchEvent(new CustomEvent('sp:start-story'));
+    setTimeout(() => {
+      window.__spStartStory = false;
+    }, 2500);
+  };
+
   return (
-    <div className="container stack-8" style={{ paddingTop: '48px', paddingBottom: '48px' }}>
-      <section className="stack-4" style={{ maxWidth: '760px' }}>
+    <div className="container stack-8 landing" style={{ paddingTop: '48px', paddingBottom: '48px' }}>
+      <section className="stack-4 landing__hero">
         <h1>Plan every exam around prerequisites, daily hours, and a reserved revision window.</h1>
         <p className="text-muted">
-          StepPrep turns your exam dates, syllabus topics, and topic dependencies into a
-          day-by-day study schedule that never places advanced topics before basics, reserves final
-          days for revision, and tracks mock test readiness.
+          StepPrep turns your exam dates, syllabus topics, and topic dependencies into a day-by-day study schedule
+          that never places advanced topics before basics, reserves final days for revision, and tracks mock test
+          readiness.
         </p>
         <div className="row-wrap">
-          <Link to="/register" className="sp-btn sp-btn--primary sp-btn--lg">
-            Create account
-          </Link>
-          <Link to="/login" className="sp-btn sp-btn--lg">
-            Log in
-          </Link>
+          <Button variant="primary" size="lg" onClick={startPlanning}>
+            Start planning <ArrowDown size={18} weight="bold" aria-hidden="true" />
+          </Button>
         </div>
       </section>
 
-      <GlassSurface level="base" className="p-6 stack-4 rounded-panel">
-        <div className="row-between">
-          <div>
-            <h2 style={{ marginBottom: 0 }}>Interactive sample study plan</h2>
-            <p className="text-xs text-muted" style={{ marginBottom: 0 }}>
-              Rendered by the planner component using read-only sample data. Switch between Week,
-              Calendar, and Agenda views.
-            </p>
-          </div>
-          <span className="text-xs text-muted mono">READ-ONLY DEMO</span>
-        </div>
-        <PlanViewer
-          sessions={sampleData.sessions}
-          initialDate={sampleData.initialDate}
-          readOnly
-        />
-      </GlassSurface>
+      <div className="landing-story">
+        {loadStory ? (
+          <Suspense fallback={<StoryPlaceholder />}>
+            <StoryStage />
+          </Suspense>
+        ) : (
+          <StoryPlaceholder />
+        )}
+      </div>
 
       <GlassSurface level="dense" className="p-6 stack-4 rounded-card">
         <h2>How it works</h2>

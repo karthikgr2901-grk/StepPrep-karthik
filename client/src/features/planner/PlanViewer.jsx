@@ -15,6 +15,7 @@ import {
 } from 'date-fns';
 import { Flag } from '@phosphor-icons/react';
 import { Badge, Button, EmptyState, GlassSurface, Segmented } from '../../components';
+import { MonthCalendar } from './MonthCalendar';
 import './PlanViewer.css';
 
 function typeTone(type) {
@@ -36,11 +37,12 @@ export function PlanViewer({
   blackoutDates = [],
   readOnly = false,
   initialDate = null,
+  initialView = 'week',
   onMoveSession,
   onToggleLock,
   onToggleDayOff,
 }) {
-  const [view, setView] = useState('week');
+  const [view, setView] = useState(initialView);
   const [anchorDate, setAnchorDate] = useState(() => {
     if (initialDate) return parseISO(initialDate);
     if (sessions.length > 0 && sessions[0].dateKey) {
@@ -72,6 +74,12 @@ export function PlanViewer({
     }
     return map;
   }, [exams, sessions]);
+
+  const examsByDate = useMemo(() => {
+    const map = new Map();
+    for (const ex of exams || []) if (ex.dateKey) map.set(ex.dateKey, ex.title || 'Exam');
+    return map;
+  }, [exams]);
 
   const sessionsByDate = useMemo(() => {
     const map = {};
@@ -124,7 +132,7 @@ export function PlanViewer({
   }
 
   return (
-    <div className="stack-4">
+    <div className="stack-4 sp-pv">
       <div className="row-between">
         <Segmented role="group" aria-label="Plan view">
           <Button
@@ -153,7 +161,7 @@ export function PlanViewer({
           </Button>
         </Segmented>
 
-        {view !== 'agenda' && (
+        {view === 'week' && (
           <div className="row">
             <Button
               size="sm"
@@ -314,75 +322,26 @@ export function PlanViewer({
       )}
 
       {view === 'calendar' && (
-        <>
-          <div className="sp-calendar-grid sp-glass-dense rounded-card overflow-hidden">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-              <div key={d} className="sp-cal-head">
-                {d}
-              </div>
-            ))}
-            {monthDays.map((day) => {
-              const dk = format(day, 'yyyy-MM-dd');
-              const daySessions = sessionsByDate[dk] || [];
-              const muted = !isSameMonth(day, anchorDate);
-              const ascentExam = ascentDateMap.get(dk);
-              const isDropTarget = dropTargetKey === dk;
-              return (
-                <div
-                  key={dk}
-                  className={`sp-cal-cell ${muted ? 'sp-cal-cell--muted' : ''} ${
-                    isDropTarget ? 'sp-plan-day--drop-target' : ''
-                  }`}
-                  style={ascentExam ? { backgroundColor: 'var(--amber-tint)' } : undefined}
-                  onDragOver={(e) => {
-                    if (!readOnly) {
-                      e.preventDefault();
-                      if (dropTargetKey !== dk) setDropTargetKey(dk);
-                    }
-                  }}
-                  onDragLeave={() => {
-                    if (dropTargetKey === dk) setDropTargetKey(null);
-                  }}
-                  onDrop={() => handleDropOnDay(dk)}
-                >
-                  <div className="row-between">
-                    <span className="mono text-xs">{format(day, 'd')}</span>
-                    {ascentExam && (
-                      <span className="text-[10px] font-semibold text-warning">Final ascent</span>
-                    )}
-                  </div>
-                  {daySessions.slice(0, 4).map((s) => (
-                    <div key={s._id} className="sp-cal-event">
-                      {s.startTime} {s.topic?.title || s.topicTitle}
-                    </div>
-                  ))}
-                  {daySessions.length > 4 && (
-                    <span className="text-xs text-muted">+{daySessions.length - 4} more</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="sp-calendar-agenda">
-            {sortedDateKeys.map((dk) => (
-              <GlassSurface key={dk} level="dense" className="p-4 stack-2">
-                <div className="row-between">
-                  <strong className="mono text-sm">{dk}</strong>
-                  {ascentDateMap.has(dk) && <span className="sp-ascent-band">Final ascent</span>}
-                </div>
-                {sessionsByDate[dk].map((s) => (
-                  <div key={s._id} className="row-between text-sm">
-                    <span>
-                      <span className="mono">{s.startTime}</span> {s.topic?.title || s.topicTitle}
-                    </span>
-                    <Badge tone={typeTone(s.type)}>{s.type}</Badge>
-                  </div>
-                ))}
-              </GlassSurface>
-            ))}
-          </div>
-        </>
+        <MonthCalendar
+          anchorDate={anchorDate}
+          onAnchorChange={setAnchorDate}
+          sessionsByDate={sessionsByDate}
+          ascentDateMap={ascentDateMap}
+          examsByDate={examsByDate}
+          blackoutSet={blackoutSet}
+          readOnly={readOnly}
+          dropTargetKey={dropTargetKey}
+          onDragOverDay={(e, dk) => {
+            if (!readOnly) {
+              e.preventDefault();
+              if (dropTargetKey !== dk) setDropTargetKey(dk);
+            }
+          }}
+          onDragLeaveDay={(dk) => {
+            if (dropTargetKey === dk) setDropTargetKey(null);
+          }}
+          onDropOnDay={handleDropOnDay}
+        />
       )}
 
       {view === 'agenda' && (

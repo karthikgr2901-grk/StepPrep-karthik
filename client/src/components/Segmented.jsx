@@ -22,9 +22,11 @@ export const Segmented = forwardRef(function Segmented({ as: Tag = 'div', classN
     }
     const h = host.getBoundingClientRect();
     const a = active.getBoundingClientRect();
-    t.style.width = `${a.width}px`;
-    t.style.height = `${a.height}px`;
-    t.style.transform = `translate(${a.left - h.left - host.clientLeft}px, ${a.top - h.top - host.clientTop}px)`;
+    // Rects include any ancestor scale() (e.g. the scaled tablet demo); convert back to layout pixels.
+    const k = host.offsetWidth ? h.width / host.offsetWidth : 1;
+    t.style.width = `${a.width / k}px`;
+    t.style.height = `${a.height / k}px`;
+    t.style.transform = `translate(${(a.left - h.left) / k - host.clientLeft}px, ${(a.top - h.top) / k - host.clientTop}px)`;
     t.style.opacity = '1';
   }, []);
 
