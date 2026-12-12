@@ -8,6 +8,15 @@ import { initialState, pageLabel, storyReducer } from './storyMachine';
 import './notebook.css';
 import './story.css';
 
+// The handwriting font is only needed by the notebook, so it loads with this lazy chunk instead of the page.
+if (typeof document !== 'undefined' && !document.getElementById('sp-caveat-font')) {
+  const l = document.createElement('link');
+  l.id = 'sp-caveat-font';
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap';
+  document.head.appendChild(l);
+}
+
 const MOBILE_QUERY = '(max-width: 767px)';
 const REDUCED_QUERY = '(prefers-reduced-motion: reduce)';
 

@@ -86,5 +86,6 @@ const examSchema = new mongoose.Schema(
 );
 
 examSchema.index({ user: 1, date: 1 });
+examSchema.index({ user: 1, subject: 1 });
 
 module.exports = mongoose.model('Exam', examSchema);

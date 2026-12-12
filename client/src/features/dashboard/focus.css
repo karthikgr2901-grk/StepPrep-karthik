@@ -1,0 +1,173 @@
+/* Focus mode: always a direct child of <body> (portal), so nothing can clip or offset it. */
+.cd-focus {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh; /* fallback */
+  height: 100dvh;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 3vh, 40px);
+  padding: clamp(16px, 4vw, 48px);
+  padding-top: max(clamp(16px, 4vw, 48px), env(safe-area-inset-top));
+  padding-bottom: max(clamp(16px, 4vw, 48px), env(safe-area-inset-bottom));
+  overflow: hidden;
+  box-sizing: border-box;
+  margin: 0;
+  background: radial-gradient(circle at 30% 20%, #1c4a46, #0b1d24 70%) #0b1d24;
+  color: #f1f7f6;
+  transform: none;
+  animation: cd-focus-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.cd-focus:fullscreen,
+.cd-focus:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(circle at 30% 20%, #1c4a46, #0b1d24 70%) #0b1d24;
+}
+
+.cd-focus.is-leaving {
+  animation: cd-focus-out 200ms ease-in both;
+}
+
+@keyframes cd-focus-in {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes cd-focus-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.98); }
+}
+
+.cd-focus__close {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 2;
+}
+
+.cd-focus__inner {
+  width: 100%;
+  max-width: 1400px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2.6vh, 32px);
+  text-align: center;
+  min-height: 0;
+}
+
+.cd-focus__subject {
+  margin: 0;
+  font-size: clamp(12px, 1.6vw, 18px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant: small-caps;
+  opacity: 0.8;
+}
+
+.cd-focus__title {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(22px, 4.4vw, 56px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.cd-focus .cd-digits {
+  flex-wrap: wrap;
+  gap: clamp(8px, 1.6vw, 24px);
+}
+
+.cd-focus .cd-unit {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+  min-width: clamp(70px, 16vw, 230px);
+}
+
+.cd-focus .cd-unit__digits {
+  color: #fff;
+  font-size: clamp(56px, 12vw, 180px);
+}
+
+.cd-focus .cd-unit__label {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: clamp(10px, 1.3vw, 16px);
+}
+
+.cd-focus .cd-sep {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: clamp(40px, 8vw, 120px);
+}
+
+.cd-focus .cd-progress-text--big {
+  color: #fff;
+}
+
+.cd-focus__bar {
+  width: min(720px, 90%);
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.cd-focus__bar > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: #7fd1c4;
+  transition: transform 600ms ease;
+}
+
+.cd-focus__note {
+  margin: 0;
+  opacity: 0.85;
+  font-size: clamp(13px, 1.8vw, 22px);
+}
+
+.cd-focus__slogan {
+  margin: 0;
+  max-width: 40ch;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(14px, 1.9vw, 24px);
+  opacity: 0.75;
+}
+
+/* Short screens (phone landscape): tighten so everything still fits without scrolling */
+@media (max-height: 480px) {
+  .cd-focus .cd-unit__digits {
+    font-size: clamp(40px, 12vh, 90px);
+  }
+  .cd-focus__slogan {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .cd-focus .cd-sep {
+    display: none;
+  }
+  .cd-focus .cd-unit {
+    min-width: 42%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-focus,
+  .cd-focus.is-leaving {
+    animation: none;
+  }
+  .cd-focus__bar > i {
+    transition: none;
+  }
+}

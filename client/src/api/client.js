@@ -5,7 +5,7 @@ const baseURL = import.meta.env.VITE_API_URL || '/api/v1';
 export const apiClient = axios.create({
   baseURL,
   withCredentials: true,
-  timeout: 15000,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -13,12 +13,49 @@ export const apiClient = axios.create({
 
 let refreshPromise = null;
 
+// Free hosting puts the API to sleep; the first request can take 30-60 s or fail with 502/503/504.
+// Idempotent GETs are retried with backoff and the UI is told so it can show "Waking up the server...".
+const RETRY_DELAYS = import.meta.env.MODE === 'test' ? [] : [1500, 3500, 7000, 12000];
+let wakeCount = 0;
+const emitWake = (waking) => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sp:api-waking', { detail: { waking } }));
+};
+const isColdStartError = (error) => {
+  const status = error.response?.status;
+  return !error.response ? error.code !== 'ERR_CANCELED' : status === 502 || status === 503 || status === 504;
+};
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
     const status = error.response?.status;
     const reqUrl = originalRequest?.url || '';
+
+    if (
+      originalRequest &&
+      (originalRequest.method || 'get').toLowerCase() === 'get' &&
+      isColdStartError(error) &&
+      (originalRequest._coldTry || 0) < RETRY_DELAYS.length
+    ) {
+      const attempt = originalRequest._coldTry || 0;
+      originalRequest._coldTry = attempt + 1;
+      if (attempt === 0) wakeCount += 1;
+      emitWake(true);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS[attempt]));
+      try {
+        const res = await apiClient(originalRequest);
+        wakeCount = Math.max(0, wakeCount - 1);
+        if (wakeCount === 0) emitWake(false);
+        return res;
+      } catch (retryError) {
+        if (originalRequest._coldTry >= RETRY_DELAYS.length) {
+          wakeCount = Math.max(0, wakeCount - 1);
+          if (wakeCount === 0) emitWake(false);
+        }
+        throw retryError;
+      }
+    }
 
     const skipRefresh =
       reqUrl.includes('/auth/login') ||

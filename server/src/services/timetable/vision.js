@@ -231,40 +231,45 @@ async function askJson(content, opts, reqId) {
  * Throws TimetableError for service failures; returns { rows, notes, expected, pages } on success.
  */
 async function readWithModel({ pages, ctx, reqId, signal, strict = false }) {
-  const all = [];
   const notes = [];
   let expected = 0;
-  for (let p = 0; p < pages.length; p += 1) {
-    const { image, text } = pages[p];
+  const limit = Math.max(1, Number(process.env.TIMETABLE_CONCURRENCY) || 3);
+
+  const readPage = async (pageIn, p) => {
+    const { image, text } = pageIn;
+    const t0 = Date.now();
     const base = [];
     if (image) base.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image.toString('base64') } });
     const textBlock = text && text.trim() ? `\n\nText extracted from this page (may be imperfect, the image is the primary source):\n${text.slice(0, 20000)}` : '';
 
-    // Pass 1: structure.
-    let structure = null;
-    try {
-      structure = (await askJson([...base, { type: 'text', text: STRUCTURE_PROMPT(ctx) + textBlock }], { signal, maxTokens: 2000 }, reqId)).parsed;
-    } catch (err) {
-      if (err.code !== 'BAD_MODEL_OUTPUT') throw err;
-    }
-    logStage(reqId, 'model_structure', { page: p + 1, layout: structure?.layout || null, approx: structure?.approx_exam_rows || null, dates: structure?.date_count || null });
-    expected += Number(structure?.approx_exam_rows) || 0;
-
-    // Pass 2: extraction, continuing while the model reports more rows.
+    // One extraction call per page, continuing while the model reports more rows. The separate "structure" pass is a
+    // fallback only: it runs when the first extraction looks thin (it is the slow part of the old two-pass flow).
     const pageRows = [];
-    let extra = strict ? '\n- Look very carefully: the text is small. Read every cell, every row and every merged cell. Do not merge neighbouring rows.' : '';
-    for (let round = 0; round < 5; round += 1) {
-      if (round > 0) extra = `\n- You already returned ${pageRows.length} rows (the last was "${pageRows[pageRows.length - 1]?.subjectName}"). Return ONLY the remaining rows that come after it.`;
-      const { parsed, truncated } = await askJson([...base, { type: 'text', text: EXTRACT_PROMPT(ctx, structure, p + 1, extra) + textBlock }], { signal }, reqId);
-      const out = normaliseModelRows(parsed, ctx, p + 1);
-      logStage(reqId, 'model_extract', { page: p + 1, round, rows: out.rows.length, totalFound: out.totalFound, hasMore: out.hasMore, truncated });
-      const before = pageRows.length;
-      mergeRows(pageRows, out.rows);
-      if (out.notes) notes.push(out.notes);
-      if (!(out.hasMore || truncated) || pageRows.length === before) break;
-    }
+    let structure = null;
+    const extractRounds = async (firstExtra) => {
+      let extra = firstExtra;
+      for (let round = 0; round < 5; round += 1) {
+        if (round > 0) extra = `\n- You already returned ${pageRows.length} rows (the last was "${pageRows[pageRows.length - 1]?.subjectName}"). Return ONLY the remaining rows that come after it.`;
+        const { parsed, truncated } = await askJson([...base, { type: 'text', text: EXTRACT_PROMPT(ctx, structure, p + 1, extra) + textBlock }], { signal }, reqId);
+        const out = normaliseModelRows(parsed, ctx, p + 1);
+        logStage(reqId, 'model_extract', { page: p + 1, round, rows: out.rows.length, totalFound: out.totalFound, hasMore: out.hasMore, truncated });
+        const before = pageRows.length;
+        mergeRows(pageRows, out.rows);
+        if (out.notes) notes.push(out.notes);
+        if (!(out.hasMore || truncated) || pageRows.length === before) break;
+      }
+    };
+    await extractRounds(strict ? '\n- Look very carefully: the text is small. Read every cell, every row and every merged cell. Do not merge neighbouring rows.' : '');
 
-    // Completeness: fewer rows than the layout pass counted -> ask for the missing ones.
+    // Fallback: a thin first result (or a strict re-scan) gets the layout pass and a completeness check.
+    if (strict || pageRows.length < 3) {
+      try {
+        structure = (await askJson([...base, { type: 'text', text: STRUCTURE_PROMPT(ctx) + textBlock }], { signal, maxTokens: 2000 }, reqId)).parsed;
+      } catch (err) {
+        if (err.code === 'TIMEOUT') throw err;
+      }
+      logStage(reqId, 'model_structure', { page: p + 1, layout: structure?.layout || null, approx: structure?.approx_exam_rows || null, dates: structure?.date_count || null });
+    }
     const target = Math.max(Number(structure?.approx_exam_rows) || 0, 0);
     if (target && pageRows.length < target * 0.9) {
       const have = pageRows.map((r) => `${r.subjectCode || r.subjectName} ${r.date}`).join('; ').slice(0, 6000);
@@ -278,8 +283,25 @@ async function readWithModel({ pages, ctx, reqId, signal, strict = false }) {
         if (err.code === 'TIMEOUT') throw err;
       }
     }
-    mergeRows(all, pageRows);
-  }
+    expected += target || pageRows.length;
+    logStage(reqId, 'model_page_done', { page: p + 1, rows: pageRows.length, ms: Date.now() - t0 });
+    return pageRows;
+  };
+
+  // Pages run in parallel (bounded); results are merged in page order.
+  const perPage = new Array(pages.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, pages.length) }, async () => {
+      while (next < pages.length) {
+        const i = next;
+        next += 1;
+        perPage[i] = await readPage(pages[i], i);
+      }
+    })
+  );
+  const all = [];
+  for (const rows of perPage) mergeRows(all, rows);
   return { rows: all, notes: notes[0] || null, expected: expected || null, pages: pages.length };
 }
 

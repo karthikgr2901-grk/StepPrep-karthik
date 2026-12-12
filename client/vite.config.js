@@ -9,6 +9,7 @@ export default defineConfig({
         manualChunks: {
           vendor_react: ['react', 'react-dom', 'react-router-dom'],
           vendor_motion: ['motion'],
+          vendor_charts: ['recharts'],
           vendor_radix: [
             '@radix-ui/react-dialog',
             '@radix-ui/react-dropdown-menu',

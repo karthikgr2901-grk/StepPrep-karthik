@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CaretLeft, CaretRight, CornersOut, X } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, CornersOut } from '@phosphor-icons/react';
 import { Button, TiltCard, Tooltip } from '../../components';
+import { FocusOverlay } from './FocusOverlay';
 import './dashboard.css';
 
 const DAY = 86400000;
@@ -97,33 +98,6 @@ function Digits({ parts, big }) {
   );
 }
 
-function FocusMode({ exam, onClose, children }) {
-  const closeRef = useRef(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-  return (
-    <div className="cd-focus" role="dialog" aria-modal="true" aria-label={`Focus mode: ${exam.title}`}>
-      <button ref={closeRef} type="button" className="sp-btn cd-focus__close" onClick={onClose} aria-label="Exit focus mode">
-        <X size={18} aria-hidden="true" /> Exit
-      </button>
-      <div className="cd-focus__inner">
-        <p className="cd-focus__subject">{exam.subject?.name}</p>
-        <h2 className="cd-focus__title">{exam.title}</h2>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 export function LiveCountdown({ exams = [], planStartMs, loading = false }) {
   const navigate = useNavigate();
   const now = useNow();
@@ -132,6 +106,7 @@ export function LiveCountdown({ exams = [], planStartMs, loading = false }) {
   const [justCompleted, setJustCompleted] = useState('');
   const [srText, setSrText] = useState('');
   const lastActive = useRef(null);
+  const focusBtnRef = useRef(null);
 
   const upcoming = useMemo(
     () =>
@@ -228,7 +203,7 @@ export function LiveCountdown({ exams = [], planStartMs, loading = false }) {
     <>
       <TiltCard
         level="dense"
-        maxTilt={4.5}
+        maxTilt={focusOpen ? 0 : 4.5}
         className={`cd-card cd-card--${urgency.key}`}
         onClick={() => navigate(`/app/exams/${exam._id}`)}
         aria-label={`${exam.title} countdown. Open exam details.`}
@@ -264,7 +239,7 @@ export function LiveCountdown({ exams = [], planStartMs, loading = false }) {
                 </Tooltip>
               </>
             )}
-            <Button size="sm" onClick={stop(() => setFocusOpen(true))}>
+            <Button ref={focusBtnRef} size="sm" onClick={stop(() => setFocusOpen(true))}>
               <CornersOut size={16} aria-hidden="true" /> Focus mode
             </Button>
           </div>
@@ -309,10 +284,17 @@ export function LiveCountdown({ exams = [], planStartMs, loading = false }) {
       </TiltCard>
 
       {focusOpen && (
-        <FocusMode exam={exam} onClose={() => setFocusOpen(false)}>
+        <FocusOverlay exam={exam} label={`Focus mode: ${exam.title}`} returnFocusRef={focusBtnRef} onClose={() => setFocusOpen(false)}>
           {inProgress ? <p className="cd-progress-text cd-progress-text--big">Exam in progress</p> : <Digits parts={parts} big />}
-          <p className="cd-focus__note">{urgency.label}. {whenLabel}</p>
-        </FocusMode>
+          <div className="cd-focus__bar" role="progressbar" aria-label="Prep time elapsed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={elapsedPct}>
+            <i style={{ transform: `scaleX(${elapsedPct / 100})` }} />
+          </div>
+          <p className="cd-focus__note">
+            {urgency.label} · {elapsedPct}% of prep time elapsed
+            <br />
+            {whenLabel}
+          </p>
+        </FocusOverlay>
       )}
     </>
   );

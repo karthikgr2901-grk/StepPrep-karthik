@@ -256,7 +256,14 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
             setProgress({ pct, label: 'Uploading…' });
             if (pct >= 100) startPhases();
           },
-          controller.signal
+          controller.signal,
+          {
+            onStatus: ({ pagesDone, pagesTotal, found }) => {
+              if (runRef.current !== run || !pagesTotal) return;
+              const f = collected.length + found;
+              setProgress({ pct: 100, label: `Page ${Math.min(pagesDone + 1, pagesTotal)} of ${pagesTotal} · ${f} exam${f === 1 ? '' : 's'} found` });
+            },
+          }
         );
         if (runRef.current !== run) return;
         ids.push(res.fileId);
@@ -625,6 +632,11 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                 >
                   <span className={phase === 'uploading' ? '' : 'tt-progress--busy'} style={{ width: phase === 'uploading' ? `${progress.pct}%` : '100%' }} />
                 </div>
+                {phase !== 'uploading' && progress.label.startsWith('Page') && (
+                  <p className="text-sm" style={{ margin: 0 }} role="status">
+                    {progress.label}
+                  </p>
+                )}
                 <p className="text-sm text-muted" style={{ margin: 0 }}>
                   Long or scanned timetables can take a minute or two. Every page is read.
                 </p>

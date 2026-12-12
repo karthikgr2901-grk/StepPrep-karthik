@@ -59,5 +59,6 @@ const noteSchema = new mongoose.Schema(
 
 noteSchema.index({ title: 'text', bodyMarkdown: 'text', tags: 'text' });
 noteSchema.index({ user: 1, subject: 1, pinned: -1 });
+noteSchema.index({ user: 1, updatedAt: -1 });
 
 module.exports = mongoose.model('Note', noteSchema);

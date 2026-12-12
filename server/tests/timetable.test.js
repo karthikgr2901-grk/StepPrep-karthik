@@ -82,3 +82,43 @@ describe('timetable upload API', () => {
     expect(res.body.error.details.retriable).toBe(true);
   }, 60000);
 });
+
+describe('timetable async job + cache', () => {
+  it('returns a job id at once, reports progress, and serves a repeat upload from the cache', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/v1/auth/register').send({ name: 'Job Tester', email: 'job@example.com', password: 'password123' });
+    const blank = await sharp({ create: { width: 600, height: 400, channels: 3, background: '#eeeeee' } }).png().toBuffer();
+
+    const poll = async (id) => {
+      for (let i = 0; i < 120; i += 1) {
+        const r = await agent.get(`/api/v1/timetable/jobs/${id}`);
+        if (r.body.data.status !== 'running') return r.body.data;
+        await new Promise((res) => setTimeout(res, 250));
+      }
+      throw new Error('job did not finish');
+    };
+
+    const start = await agent.post('/api/v1/timetable/parse?async=1').attach('file', blank, 'blank.png');
+    expect(start.status).toBe(202);
+    expect(start.body.data.jobId).toBeTruthy();
+    const first = await poll(start.body.data.jobId);
+    expect(first.status).toBe('done');
+    expect(first.result.status).toBe('no_rows');
+
+    const again = await agent.post('/api/v1/timetable/parse?async=1').attach('file', blank, 'blank.png');
+    const second = await poll(again.body.data.jobId);
+    expect(second.status).toBe('done');
+    expect(second.result.status).toBe(first.result.status);
+  }, 90000);
+
+  it('hides one user\'s job from another user', async () => {
+    const a = request.agent(app);
+    await a.post('/api/v1/auth/register').send({ name: 'A User', email: 'ja@example.com', password: 'password123' });
+    const b = request.agent(app);
+    await b.post('/api/v1/auth/register').send({ name: 'B User', email: 'jb@example.com', password: 'password123' });
+    const blank = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#ffffff' } }).png().toBuffer();
+    const start = await a.post('/api/v1/timetable/parse?async=1').attach('file', blank, 'x.png');
+    const res = await b.get(`/api/v1/timetable/jobs/${start.body.data.jobId}`);
+    expect(res.status).toBe(404);
+  }, 60000);
+});

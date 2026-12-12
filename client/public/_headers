@@ -1,0 +1,9 @@
+# Honoured by Netlify / Cloudflare Pages / Render Static Sites
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/brand/*
+  Cache-Control: public, max-age=86400
+/index.html
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache

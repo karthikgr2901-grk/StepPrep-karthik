@@ -52,104 +52,102 @@ function uploadTimetableFile(req, res, next) {
 
 const EXT_FOR_TYPE = { pdf: '.pdf', png: '.png', jpeg: '.jpg', webp: '.webp', heic: '.heic', docx: '.docx' };
 
-async function parseTimetable(req, res, next) {
-  const file = req.file;
-  const reqId = crypto.randomBytes(4).toString('hex');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 150000);
-  req.on('close', () => {
-    if (!res.writableEnded) controller.abort();
+/** Core of a read: everything the old request handler did, minus the HTTP plumbing. Returns the response payload. */
+async function performParse({ file, userId, query, headers, signal, reqId, onPage }) {
+  const t0 = Date.now();
+  logStage(reqId, 'upload_received', { bytes: file.size });
+  const nameExt = extOf(file.originalname);
+
+  // Drop abandoned pending timetables from earlier attempts (older than 6 hours).
+  const stale = await LibraryItem.find({
+    user: userId,
+    pending: true,
+    createdAt: { $lt: new Date(Date.now() - 6 * 3600 * 1000) },
   });
-  let keep = false;
+  for (const old of stale) {
+    fsp.unlink(path.join(userDir(userId), old.storedName)).catch(() => {});
+    await old.deleteOne();
+  }
+
+  const lang = String(headers['accept-language'] || '').split(',')[0].trim() || 'en';
+  const dateOrder = lang.toLowerCase().startsWith('en-us') ? 'MDY' : 'DMY';
+  const tz = String(query.tz || 'UTC').slice(0, 60);
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(query.today || '') ? query.today : toDateKey(new Date());
+
+  let result;
   try {
-    if (!file) throw new ApiError(400, 'No file was uploaded', null, 'NO_FILE');
-    logStage(reqId, 'upload_received', { bytes: file.size });
-    const nameExt = extOf(file.originalname);
-
-    // Drop abandoned pending timetables from earlier attempts (older than 6 hours).
-    const stale = await LibraryItem.find({
-      user: req.userId,
-      pending: true,
-      createdAt: { $lt: new Date(Date.now() - 6 * 3600 * 1000) },
+    result = await readTimetable({
+      filePath: file.path,
+      nameExt,
+      dateOrder,
+      locale: lang,
+      tz,
+      today,
+      signal,
+      reqId,
+      onlyPage: Number(query.page) > 0 ? Number(query.page) : null,
+      strict: query.strict === '1',
+      onPage,
     });
-    for (const old of stale) {
-      fsp.unlink(path.join(userDir(req.userId), old.storedName)).catch(() => {});
-      await old.deleteOne();
+  } catch (err) {
+    if (err instanceof TimetableError) {
+      logStage(reqId, 'failed', { code: err.code });
+      throw new ApiError(err.status, err.message, { retriable: err.retriable }, err.code);
     }
+    logStage(reqId, 'failed', { code: 'READ_FAILED', name: err?.name });
+    throw new ApiError(500, 'Something went wrong while reading this file. Please try again.', { retriable: true }, 'READ_FAILED');
+  }
 
-    const lang = String(req.headers['accept-language'] || '').split(',')[0].trim() || 'en';
-    const dateOrder = lang.toLowerCase().startsWith('en-us') ? 'MDY' : 'DMY';
-    const tz = String(req.query.tz || 'UTC').slice(0, 60);
-    const today = /^\d{4}-\d{2}-\d{2}$/.test(req.query.today || '') ? req.query.today : toDateKey(new Date());
-
-    let result;
-    try {
-      result = await readTimetable({
-        filePath: file.path,
-        nameExt,
-        dateOrder,
-        locale: lang,
-        tz,
-        today,
-        signal: controller.signal,
-        reqId,
-        onlyPage: Number(req.query.page) > 0 ? Number(req.query.page) : null,
-        strict: req.query.strict === "1",
-      });
-    } catch (err) {
-      if (err instanceof TimetableError) {
-        logStage(reqId, 'failed', { code: err.code });
-        throw new ApiError(err.status, err.message, { retriable: err.retriable }, err.code);
-      }
-      logStage(reqId, 'failed', { code: 'READ_FAILED', name: err?.name });
-      throw new ApiError(500, 'Something went wrong while reading this file. Please try again.', { retriable: true }, 'READ_FAILED');
-    }
-
-    // A re-scan re-reads a file the student already uploaded: do not file a second copy in the Library.
-    if (req.query.rescan === "1") {
-      return sendSuccess(res, {
+  // A re-scan re-reads a file the student already uploaded: do not file a second copy in the Library.
+  if (query.rescan === '1') {
+    logStage(reqId, 'total', { ms: Date.now() - t0 });
+    return {
+      payload: {
         rows: result.rows,
         status: result.status,
         method: result.method,
         warning: result.warning || null,
         notes: result.notes || null,
-        rawText: String(result.rawText || "").slice(0, 8000),
+        rawText: String(result.rawText || '').slice(0, 8000),
         pages: result.pages,
         expected: result.expected,
         dateOrder,
-      });
-    }
+      },
+      keep: false,
+    };
+  }
 
-    // The real type decides the stored extension and MIME, not the uploaded name.
-    const buf = fs.readFileSync(file.path).subarray(0, 2048);
-    const detected = detectType(buf, nameExt);
-    const ext = EXT_FOR_TYPE[detected] || nameExt;
-    const format = LIBRARY_FORMATS[ext] || LIBRARY_FORMATS['.pdf'];
-    let storedName = file.filename;
-    if (extOf(storedName) !== ext) {
-      storedName = storedName.replace(/\.[^.]*$/, '') + ext;
-      await fsp.rename(file.path, path.join(path.dirname(file.path), storedName));
-    }
+  // The real type decides the stored extension and MIME, not the uploaded name.
+  const buf = fs.readFileSync(file.path).subarray(0, 2048);
+  const detected = detectType(buf, nameExt);
+  const ext = EXT_FOR_TYPE[detected] || nameExt;
+  const format = LIBRARY_FORMATS[ext] || LIBRARY_FORMATS['.pdf'];
+  let storedName = file.filename;
+  if (extOf(storedName) !== ext) {
+    storedName = storedName.replace(/\.[^.]*$/, '') + ext;
+    await fsp.rename(file.path, path.join(path.dirname(file.path), storedName));
+  }
 
-    // Keep the file (pending) so it can be filed in the Library after a successful import.
-    const item = await LibraryItem.create({
-      user: req.userId,
-      kind: 'file',
-      type: 'Timetable',
-      category: format.category,
-      title: `Exam timetable ${toDateKey(new Date())}`,
-      originalName: file.originalname.slice(0, 200),
-      storedName,
-      mime: format.mime,
-      ext,
-      size: file.size,
-      pending: true,
-    });
-    keep = true;
+  // Keep the file (pending) so it can be filed in the Library after a successful import.
+  const item = await LibraryItem.create({
+    user: userId,
+    kind: 'file',
+    type: 'Timetable',
+    category: format.category,
+    title: `Exam timetable ${toDateKey(new Date())}`,
+    originalName: file.originalname.slice(0, 200),
+    storedName,
+    mime: format.mime,
+    ext,
+    size: file.size,
+    pending: true,
+  });
 
-    logStage(reqId, 'rows_validated', { rows: result.rows.length, status: result.status, method: result.method });
-    const subjects = await Subject.find({ user: req.userId }).select('name code colorTag');
-    return sendSuccess(res, {
+  logStage(reqId, 'rows_validated', { rows: result.rows.length, status: result.status, method: result.method });
+  const subjects = await Subject.find({ user: userId }).select('name code colorTag');
+  logStage(reqId, 'total', { ms: Date.now() - t0 });
+  return {
+    payload: {
       rows: result.rows,
       status: result.status,
       method: result.method,
@@ -161,7 +159,113 @@ async function parseTimetable(req, res, next) {
       dateOrder,
       fileId: item._id,
       subjects,
-    });
+    },
+    keep: true,
+  };
+}
+
+// ---------- background jobs (in memory; the upload returns at once and the wizard polls) ----------
+const jobs = new Map();
+const JOB_TTL_MS = 30 * 60 * 1000;
+const sweepJobs = () => {
+  const cutoff = Date.now() - JOB_TTL_MS;
+  for (const [id, j] of jobs) if (j.updatedAt < cutoff) jobs.delete(id);
+};
+
+async function startJob(req, res, next) {
+  const file = req.file;
+  try {
+    if (!file) throw new ApiError(400, 'No file was uploaded', null, 'NO_FILE');
+    sweepJobs();
+    const reqId = crypto.randomBytes(4).toString('hex');
+    const jobId = crypto.randomBytes(12).toString('hex');
+    const job = {
+      id: jobId,
+      user: String(req.userId),
+      status: 'running',
+      pagesDone: 0,
+      pagesTotal: null,
+      rows: [],
+      result: null,
+      error: null,
+      updatedAt: Date.now(),
+    };
+    jobs.set(jobId, job);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 150000);
+    const query = { ...req.query };
+    const headers = { 'accept-language': req.headers['accept-language'] };
+    const userId = req.userId;
+
+    performParse({
+      file,
+      userId,
+      query,
+      headers,
+      signal: controller.signal,
+      reqId,
+      onPage: ({ pagesDone, pagesTotal, rows }) => {
+        job.pagesDone = pagesDone;
+        job.pagesTotal = pagesTotal;
+        job.rows = rows;
+        job.updatedAt = Date.now();
+      },
+    })
+      .then(({ payload, keep }) => {
+        job.status = 'done';
+        job.result = payload;
+        if (!keep && file?.path) fsp.unlink(file.path).catch(() => {});
+      })
+      .catch((err) => {
+        job.status = 'failed';
+        job.error = {
+          message: err.message || 'Reading failed.',
+          code: err.code || 'READ_FAILED',
+          status: err.statusCode || err.status || 500,
+          retriable: Boolean(err.details?.retriable),
+        };
+        if (file?.path) fsp.unlink(file.path).catch(() => {});
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        job.updatedAt = Date.now();
+      });
+
+    return sendSuccess(res, { jobId, status: 'running' }, 202);
+  } catch (err) {
+    if (file?.path) fsp.unlink(file.path).catch(() => {});
+    return next(err);
+  }
+}
+
+function getJob(req, res, next) {
+  const job = jobs.get(req.params.id);
+  if (!job || job.user !== String(req.userId)) return next(new ApiError(404, 'This reading job was not found. Upload the file again.', null, 'JOB_NOT_FOUND'));
+  return sendSuccess(res, {
+    status: job.status,
+    pagesDone: job.pagesDone,
+    pagesTotal: job.pagesTotal,
+    rows: job.status === 'running' ? job.rows : [],
+    result: job.result,
+    error: job.error,
+  });
+}
+
+async function parseTimetable(req, res, next) {
+  if (req.query.async === '1') return startJob(req, res, next);
+  const file = req.file;
+  const reqId = crypto.randomBytes(4).toString('hex');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 150000);
+  req.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+  let keep = false;
+  try {
+    if (!file) throw new ApiError(400, 'No file was uploaded', null, 'NO_FILE');
+    const out = await performParse({ file, userId: req.userId, query: req.query, headers: req.headers, signal: controller.signal, reqId });
+    keep = out.keep;
+    return sendSuccess(res, out.payload);
   } catch (err) {
     return next(err);
   } finally {
@@ -285,4 +389,4 @@ async function undoImport(req, res, next) {
   }
 }
 
-module.exports = { uploadTimetableFile, parseTimetable, importTimetable, undoImport };
+module.exports = { uploadTimetableFile, parseTimetable, getJob, importTimetable, undoImport };

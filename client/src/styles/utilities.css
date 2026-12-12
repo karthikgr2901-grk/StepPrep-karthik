@@ -140,3 +140,35 @@
 .divider-list > li:last-child {
   border-bottom: 0;
 }
+
+/* Cold-start notice */
+.sp-wake {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 200;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink-strong, #14302e);
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.sp-wake__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #7fd1c4;
+  animation: sp-wake-pulse 1.2s ease-in-out infinite;
+}
+@keyframes sp-wake-pulse {
+  50% { opacity: 0.3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-wake__dot { animation: none; }
+}

@@ -1,6 +1,7 @@
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
+const compression = require('compression');
 const cookieParser = require('cookie-parser');
 const morgan = require('morgan');
 const mongoSanitize = require('express-mongo-sanitize');
@@ -59,8 +60,20 @@ app.use(
   })
 );
 
+// gzip/deflate for JSON and text responses (the host terminates TLS/HTTP2 in front of this).
+app.use(compression({ threshold: 1024 }));
+
 if (env.nodeEnv !== 'test') {
   app.use(morgan('dev'));
+  // Log slow requests (> 200 ms) so they are easy to find in the host's logs.
+  app.use((req, res, next) => {
+    const start = process.hrtime.bigint();
+    res.on('finish', () => {
+      const ms = Number(process.hrtime.bigint() - start) / 1e6;
+      if (ms > 200) console.warn(`[slow] ${req.method} ${req.originalUrl.split('?')[0]} ${Math.round(ms)}ms`);
+    });
+    next();
+  });
 }
 
 app.use(express.json({ limit: '2mb' }));
@@ -68,7 +81,7 @@ app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
 app.use(mongoSanitize());
 
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+app.use('/uploads', express.static(path.resolve(__dirname, '../uploads'), { maxAge: '1h', etag: true }));
 
 app.get('/api/v1/health', (req, res) => {
   const dbStatus = getDbStatus();

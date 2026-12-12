@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { ErrorBoundary, ToastProvider, SkeletonLines, EmptyState, TooltipProvider } from './components';
 import { StudyTrailBackdrop } from './components/ui/StudyTrailBackdrop';
+import { ServerWakeNotice } from './components/ServerWakeNotice';
 import { PublicLayout } from './layouts/PublicLayout';
 import { AppLayout } from './layouts/AppLayout';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
@@ -114,6 +115,7 @@ export function App() {
         <ToastProvider>
           <AuthProvider>
             <StudyTrailBackdrop />
+            <ServerWakeNotice />
             <div className="sp-app-content-layer">
               <BrowserRouter>
                 <AppRoutes />

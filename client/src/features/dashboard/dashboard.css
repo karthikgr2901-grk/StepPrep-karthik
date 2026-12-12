@@ -223,55 +223,6 @@
   gap: var(--space-4);
   flex-wrap: wrap;
 }
-.cd-focus {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  display: grid;
-  place-items: center;
-  padding: var(--space-6);
-  background: radial-gradient(circle at 30% 20%, #1c4a46, #0b1d24 70%);
-  color: #f1f7f6;
-}
-.cd-focus .cd-unit {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.16);
-}
-.cd-focus .cd-unit__digits {
-  color: #fff;
-}
-.cd-focus .cd-unit__label,
-.cd-focus .cd-sep {
-  color: rgba(255, 255, 255, 0.7);
-}
-.cd-focus__close {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-}
-.cd-focus__inner {
-  display: grid;
-  gap: var(--space-4);
-  justify-items: center;
-  text-align: center;
-}
-.cd-focus__subject {
-  margin: 0;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  font-size: var(--text-xs);
-  opacity: 0.8;
-}
-.cd-focus__title {
-  margin: 0;
-  color: #fff;
-  font-size: clamp(24px, 5vw, 48px);
-}
-.cd-focus__note {
-  margin: 0;
-  opacity: 0.8;
-}
-
 /* ---------- Row 3 cards ---------- */
 .dash-col {
   display: grid;

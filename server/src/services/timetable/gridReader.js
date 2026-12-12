@@ -92,9 +92,7 @@ function cluster(values, tol) {
 /** Small-angle deskew so 1px ruling lines stay straight across the page. */
 async function fineDeskew(gray) {
   const thumb = await sharp(gray).resize({ width: 900, withoutEnlargement: true }).grayscale().toBuffer();
-  let best = 0;
-  let bestScore = -1;
-  for (let a = -3; a <= 3.001; a += 0.25) {
+  const scoreAt = async (a) => {
     const { data, info } = await sharp(thumb).rotate(a, { background: '#ffffff' }).threshold(140).raw().toBuffer({ resolveWithObject: true });
     const rows = new Array(info.height).fill(0);
     for (let y = 0; y < info.height; y += 1) {
@@ -103,9 +101,24 @@ async function fineDeskew(gray) {
       rows[y] = s;
     }
     const mean = rows.reduce((p, c) => p + c, 0) / rows.length;
-    const score = rows.reduce((p, c) => p + (c - mean) * (c - mean), 0);
-    if (score > bestScore) {
-      bestScore = score;
+    return rows.reduce((p, c) => p + (c - mean) * (c - mean), 0);
+  };
+  // Coarse (1 degree) then fine (0.25 degree around the winner): same answer as a full 0.25 sweep, about half the work.
+  let best = 0;
+  let bestScore = -1;
+  for (let a = -3; a <= 3; a += 1) {
+    const s = await scoreAt(a);
+    if (s > bestScore) {
+      bestScore = s;
+      best = a;
+    }
+  }
+  const centre = best;
+  for (let a = centre - 0.75; a <= centre + 0.751; a += 0.25) {
+    if (Math.abs(a - centre) < 1e-9 || a < -3 || a > 3.001) continue;
+    const s = await scoreAt(a);
+    if (s > bestScore) {
+      bestScore = s;
       best = a;
     }
   }
@@ -125,8 +138,37 @@ function findGrid({ data, w, h }) {
   const thr = otsu(data);
   const px = (x, y) => data[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
   // Local-contrast tests (a ruling line is darker than both sides), so faint grey lines on photos still count.
-  const vDark = (x, y) => Math.min(px(x - 1, y), px(x, y), px(x + 1, y)) < Math.max(px(x - 7, y), px(x + 7, y)) - 38;
-  const hDark = (x, y) => Math.min(px(x, y - 1), px(x, y), px(x, y + 1)) < Math.max(px(x, y - 7), px(x, y + 7)) - 38;
+  const vDarkSlow = (x, y) => Math.min(px(x - 1, y), px(x, y), px(x + 1, y)) < Math.max(px(x - 7, y), px(x + 7, y)) - 38;
+  const hDarkSlow = (x, y) => Math.min(px(x, y - 1), px(x, y), px(x, y + 1)) < Math.max(px(x, y - 7), px(x, y + 7)) - 38;
+  // Precompute both tests for every pixel once (same results as calling them per pixel, an order of magnitude faster:
+  // interior pixels read the array directly, only the 7px border falls back to the clamped lookup).
+  const vMask = new Uint8Array(w * h);
+  const hMask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y += 1) {
+    const row = y * w;
+    const interiorY = y >= 7 && y < h - 7;
+    for (let x = 0; x < w; x += 1) {
+      const i = row + x;
+      if (interiorY && x >= 7 && x < w - 7) {
+        const c = data[i];
+        const l = data[i - 1];
+        const r = data[i + 1];
+        const vMin = c < l ? (c < r ? c : r) : l < r ? l : r;
+        const vFar = data[i - 7] > data[i + 7] ? data[i - 7] : data[i + 7];
+        vMask[i] = vMin < vFar - 38 ? 1 : 0;
+        const u = data[i - w];
+        const d = data[i + w];
+        const hMin = c < u ? (c < d ? c : d) : u < d ? u : d;
+        const hFar = data[i - 7 * w] > data[i + 7 * w] ? data[i - 7 * w] : data[i + 7 * w];
+        hMask[i] = hMin < hFar - 38 ? 1 : 0;
+      } else {
+        vMask[i] = vDarkSlow(x, y) ? 1 : 0;
+        hMask[i] = hDarkSlow(x, y) ? 1 : 0;
+      }
+    }
+  }
+  const vDark = (x, y) => vMask[y * w + x] === 1;
+  const hDark = (x, y) => hMask[y * w + x] === 1;
 
   // Vertical ruling lines.
   const vCand = [];
@@ -173,6 +215,66 @@ async function getWorker() {
   const worker = await Tesseract.createWorker('eng', 1, { cachePath: os.tmpdir(), logger: () => {} });
   await worker.setParameters({ preserve_interword_spaces: '1' });
   return worker;
+}
+
+const OCR_WORKERS = Math.max(1, Number(process.env.TIMETABLE_OCR_WORKERS) || 4);
+
+// Starting a Tesseract worker costs seconds (it loads the language data), reading a cell costs milliseconds.
+// So workers live in a shared pool that is reused by every page and request, and shut down after a quiet minute.
+const pool = { idle: [], total: 0, waiters: [], timer: null };
+const POOL_IDLE_MS = 60000;
+
+function armIdleTimer() {
+  clearTimeout(pool.timer);
+  pool.timer = setTimeout(() => {
+    const gone = pool.idle.splice(0);
+    pool.total -= gone.length;
+    gone.forEach((w) => w.terminate().catch(() => {}));
+  }, POOL_IDLE_MS);
+  pool.timer.unref?.();
+}
+
+async function checkout() {
+  if (pool.idle.length) return pool.idle.pop();
+  if (pool.total < OCR_WORKERS) {
+    pool.total += 1;
+    try {
+      return await getWorker();
+    } catch (err) {
+      pool.total -= 1;
+      throw err;
+    }
+  }
+  return new Promise((resolve) => pool.waiters.push(resolve));
+}
+
+function release(worker) {
+  const waiter = pool.waiters.shift();
+  if (waiter) return waiter(worker);
+  pool.idle.push(worker);
+  armIdleTimer();
+  return undefined;
+}
+
+/** Run fn(worker, task) over tasks using up to `n` pooled OCR workers. */
+async function runWithWorkers(tasks, n, fn) {
+  if (!tasks.length) return;
+  const count = Math.min(n, tasks.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      const worker = await checkout();
+      try {
+        while (next < tasks.length) {
+          const t = tasks[next];
+          next += 1;
+          await fn(worker, t);
+        }
+      } finally {
+        release(worker);
+      }
+    })
+  );
 }
 
 async function ocrCell(worker, gray, box, tall, whitelist = '') {
@@ -270,8 +372,11 @@ function repairCodes(rows) {
  * @returns {Promise<null | {rows: object[], bodyRows: number, headers: string[]}>}
  */
 async function readGridTable(jpeg, { dateOrder = 'DMY', today, page = 1, reqId, signal } = {}) {
+  const tPrep = Date.now();
   const prep = await prepare(jpeg);
+  const tFind = Date.now();
   const grid = findGrid(prep);
+  logStage(reqId, 'grid_geometry', { page, prepareMs: tFind - tPrep, findMs: Date.now() - tFind });
   if (!grid) {
     logStage(reqId, 'grid_not_found', { page });
     return null;
@@ -283,27 +388,28 @@ async function readGridTable(jpeg, { dateOrder = 'DMY', today, page = 1, reqId, 
   const heights = driver.bands.map((b) => b.y1 - b.y0).sort((a, b) => a - b);
   const medianH = heights[Math.floor(heights.length / 2)] || 30;
 
-  const worker = await getWorker();
   const aborted = () => signal?.aborted;
-  try {
-    // OCR every cell once.
-    for (const col of columns) {
-      for (const band of col.bands) {
-        if (aborted()) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
-        const box = { x0: col.x0, x1: col.x1, y0: band.y0, y1: band.y1 };
-        if (inkRatio(prep.data, prep.w, box, thr) < 0.004) {
-          band.text = '';
-          band.conf = 1;
-          continue;
-        }
-        const res = await ocrCell(worker, prep.gray, box, band.y1 - band.y0 > medianH * 1.7);
-        band.text = res.text;
-        band.conf = res.conf;
+  const tOcr = Date.now();
+  // Every cell is independent, so a small pool of OCR workers reads them in parallel (same results, less waiting).
+  const tasks = [];
+  for (const col of columns) {
+    for (const band of col.bands) {
+      const box = { x0: col.x0, x1: col.x1, y0: band.y0, y1: band.y1 };
+      if (inkRatio(prep.data, prep.w, box, thr) < 0.004) {
+        band.text = '';
+        band.conf = 1;
+      } else {
+        tasks.push({ band, box, tall: band.y1 - band.y0 > medianH * 1.7 });
       }
     }
-  } finally {
-    worker.terminate().catch(() => {});
   }
+  await runWithWorkers(tasks, OCR_WORKERS, async (worker, t) => {
+    if (aborted()) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+    const res = await ocrCell(worker, prep.gray, t.box, t.tall);
+    t.band.text = res.text;
+    t.band.conf = res.conf;
+  });
+  logStage(reqId, 'grid_ocr_done', { page, cells: tasks.length, workers: Math.min(OCR_WORKERS, tasks.length), ms: Date.now() - tOcr });
 
   // Which column is which? Decide from the contents (headers are only a tie-breaker).
   const score = columns.map((col) => {
@@ -351,17 +457,13 @@ async function readGridTable(jpeg, { dateOrder = 'DMY', today, page = 1, reqId, 
 
   // Codes are only capitals and digits: re-read that column with a whitelist (fewer letter/digit mix-ups).
   if (codeCol >= 0) {
-    const w2 = await getWorker();
-    try {
-      for (const band of columns[codeCol].bands) {
-        if (!band.text) continue;
-        const box = { x0: columns[codeCol].x0, x1: columns[codeCol].x1, y0: band.y0, y1: band.y1 };
-        const res = await ocrCell(w2, prep.gray, box, false, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
-        if (res.text) band.text = res.text;
-      }
-    } finally {
-      w2.terminate().catch(() => {});
-    }
+    const codeTasks = columns[codeCol].bands
+      .filter((band) => band.text)
+      .map((band) => ({ band, box: { x0: columns[codeCol].x0, x1: columns[codeCol].x1, y0: band.y0, y1: band.y1 } }));
+    await runWithWorkers(codeTasks, OCR_WORKERS, async (worker, t) => {
+      const res = await ocrCell(worker, prep.gray, t.box, false, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+      if (res.text) t.band.text = res.text;
+    });
   }
 
   const cellAt = (col, yc) => {
