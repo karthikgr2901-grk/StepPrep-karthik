@@ -18,6 +18,7 @@ const { parseTimetableText, findDate, findTime } = require('./timetable/textPars
 const extract = require('./timetable/extract');
 const vision = require('./timetable/vision');
 const { readGridTable } = require('./timetable/gridReader');
+const { validateRows } = require('./timetable/validate');
 
 function withDeadline(promise, signal) {
   if (!signal) return promise;
@@ -280,6 +281,8 @@ async function readTimetableUncached({ filePath, nameExt = '', dateOrder = 'DMY'
     rows = [];
   }
 
+  const v = validateRows(rows, { hintTexts: pages.map((p) => p.text) });
+  logStage(reqId, 'validated', { rows: rows.length, codesFixed: v.codesFixed });
   rows = finalise(dedupe(rows)).sort((a, b) => `${a.date || '9999'} ${a.startTime || ''}`.localeCompare(`${b.date || '9999'} ${b.startTime || ''}`));
   if (!rows.length) {
     return { rows: [], method, rawText, notes, status: 'no_rows', pages: pageCount, expected: null };

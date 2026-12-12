@@ -7,8 +7,10 @@ import './styles/utilities.css';
 import './styles/motion.css';
 import App from './App';
 import { initLiquidGlass } from './components/liquidGlass';
+import { warmUpApi } from './api/client';
 
 initLiquidGlass();
+warmUpApi();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

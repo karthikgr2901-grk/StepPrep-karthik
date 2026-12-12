@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { warmUpApi } from '../api/client';
 import { Link } from 'react-router-dom';
 import { DotsThree, Flag } from '@phosphor-icons/react';
 import {
@@ -109,6 +110,10 @@ export default function ExamsPage() {
       setLoading(false);
     }
   }, [toast]);
+
+  useEffect(() => {
+    warmUpApi();
+  }, []);
 
   useEffect(() => {
     loadData();

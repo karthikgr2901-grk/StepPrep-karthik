@@ -106,3 +106,13 @@ export function normalizeApiError(error) {
 export function unwrap(response) {
   return response.data?.data;
 }
+
+let warmed = 0;
+/** Silent warm-up: wakes a sleeping API so it is already awake when the student uploads. Never throws, never retries. */
+export function warmUpApi(minGapMs = 4 * 60 * 1000) {
+  const now = Date.now();
+  if (now - warmed < minGapMs) return;
+  warmed = now;
+  const base = baseURL.replace(/\/$/, '');
+  fetch(`${base}/health`, { method: 'GET', credentials: 'omit', cache: 'no-store' }).catch(() => {});
+}

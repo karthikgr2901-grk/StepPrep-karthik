@@ -37,6 +37,12 @@ const nid = (p) => `${p}${(seq += 1)}`;
 const PAGE_SIZE = 25;
 
 /** Server row -> editable review row. Times come from the timetable; only a truly missing time is filled in (and flagged). */
+const codeKey = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const codeMatches = (code, subjects) => {
+  const k = codeKey(code);
+  return Boolean(k) && subjects.some((s) => codeKey(s.code) === k);
+};
+
 function buildRow(r, src, subjects, grouped) {
   const needsDate = !r.date;
   const hasTime = Boolean(r.startTime);
@@ -47,12 +53,14 @@ function buildRow(r, src, subjects, grouped) {
     src,
     page: r.page || 1,
     selected: !grouped && !needsDate && Boolean(r.subjectName),
-    verify: r.confidence < 0.7 || !r.subjectName || needsDate,
+    verify: r.confidence < 0.7 || !r.subjectName || needsDate || Boolean(r.weekdayMismatch),
     needsDate,
     group: r.group || '',
     subjectName: r.subjectName || '',
     subjectCode: r.subjectCode || '',
     subjectId: matchSubject(r.subjectName, r.subjectCode, subjects),
+    codeMatched: codeMatches(r.subjectCode, subjects),
+    weekdayMismatch: Boolean(r.weekdayMismatch),
     date: r.date || '',
     dateAmbiguous: r.dateAmbiguous,
     dateNumeric: r.dateNumeric,
@@ -148,6 +156,14 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
   const [dateOrder, setDateOrder] = useState('DMY');
   const [hasAmbiguous, setHasAmbiguous] = useState(false);
   const [filter, setFilter] = useState('');
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [slowRead, setSlowRead] = useState(false);
+  useEffect(() => {
+    setSlowRead(false);
+    if (step !== 2) return undefined;
+    const t = setTimeout(() => setSlowRead(true), 20000);
+    return () => clearTimeout(t);
+  }, [step]);
   const [showErrors, setShowErrors] = useState(false);
   const [importing, setImporting] = useState(false);
   const runRef = useRef(0);
@@ -258,8 +274,13 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
           },
           controller.signal,
           {
-            onStatus: ({ pagesDone, pagesTotal, found }) => {
-              if (runRef.current !== run || !pagesTotal) return;
+            onStatus: ({ pagesDone, pagesTotal, found, waking }) => {
+              if (runRef.current !== run) return;
+              if (waking) {
+                setProgress({ pct: 100, label: 'Waking up the server…' });
+                return;
+              }
+              if (!pagesTotal) return;
               const f = collected.length + found;
               setProgress({ pct: 100, label: `Page ${Math.min(pagesDone + 1, pagesTotal)} of ${pagesTotal} · ${f} exam${f === 1 ? '' : 's'} found` });
             },
@@ -308,7 +329,11 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
     const grouped = new Set(collected.map((r) => r.group).filter(Boolean)).size > 1;
     setSrcInfo(infos);
     setGroupFilter('');
-    setRows(collected.map((r) => buildRow(r, r.__src, subjects, grouped)).sort(byWhen));
+    const built = collected.map((r) => buildRow(r, r.__src, subjects, grouped)).sort(byWhen);
+    // A big mixed-branch table: when some codes match the student's own subjects, tick only those.
+    if (built.some((r) => r.codeMatched)) built.forEach((r) => { r.selected = r.codeMatched && !r.needsDate; });
+    setOnlyMine(false);
+    setRows(built);
     setStep(3);
   }, [entries, subjects, toast]);
 
@@ -343,14 +368,16 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
   const groups = useMemo(() => [...new Set(rows.map((r) => r.group).filter(Boolean))], [rows]);
   const visibleRows = rows.filter((r) => {
     if (groupFilter && r.group !== groupFilter) return false;
+    if (onlyMine && !(r.codeMatched || r.subjectId)) return false;
     const q = filter.trim().toLowerCase();
     return !q || `${r.subjectName} ${r.subjectCode} ${r.date}`.toLowerCase().includes(q);
   });
+  const matchedCount = rows.filter((r) => r.codeMatched || r.subjectId).length;
   const mostlyClashing = selectedRows.length >= 6 && clashes.size / selectedRows.length > 0.5;
   const sourceFile = entries[sourceIdx]?.file || entries[0]?.file || null;
   const sourceUrl = useMemo(() => (showSource && sourceFile ? URL.createObjectURL(sourceFile) : ''), [showSource, sourceFile]);
   useEffect(() => () => sourceUrl && URL.revokeObjectURL(sourceUrl), [sourceUrl]);
-  useEffect(() => setLimit(PAGE_SIZE), [filter, groupFilter]);
+  useEffect(() => setLimit(PAGE_SIZE), [filter, groupFilter, onlyMine]);
   const totalPages = srcInfo.reduce((n, s) => n + s.pages, 0);
   const expectedTotal = srcInfo.reduce((n, s) => n + (s.expected || 0), 0);
 
@@ -637,9 +664,11 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                     {progress.label}
                   </p>
                 )}
-                <p className="text-sm text-muted" style={{ margin: 0 }}>
-                  Long or scanned timetables can take a minute or two. Every page is read.
-                </p>
+                {slowRead && (
+                  <p className="text-sm text-muted" style={{ margin: 0 }}>
+                    Long or scanned timetables can take a minute or two. Every page is read.
+                  </p>
+                )}
                 <Button onClick={cancelReading}>Cancel</Button>
               </>
             ) : (
@@ -703,8 +732,13 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                   Select all
                 </Button>
                 <Button size="sm" onClick={() => setRows((p) => p.map((r) => ({ ...r, selected: false })))}>
-                  Deselect all
+                  Select none
                 </Button>
+                {matchedCount > 0 && (
+                  <Button size="sm" aria-pressed={onlyMine} onClick={() => setOnlyMine((v) => !v)}>
+                    {onlyMine ? 'Show all subjects' : 'Show only subjects I added'}
+                  </Button>
+                )}
                 <Button size="sm" onClick={addBlankRow}>
                   Add missing row
                 </Button>
@@ -756,6 +790,13 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
             {readNote && (
               <div className="subtle-panel text-sm" role="status">
                 {readNote}
+              </div>
+            )}
+
+            {rows.length >= 12 && (
+              <div className="subtle-panel text-sm" role="status">
+                This timetable lists {rows.length} subjects. Select the ones you take.
+                {matchedCount > 0 && ` ${matchedCount} match${matchedCount === 1 ? 'es' : ''} subjects already in your account and ${matchedCount === 1 ? 'is' : 'are'} ticked.`}
               </div>
             )}
 
@@ -873,6 +914,8 @@ export function TimetableWizard({ isOpen, onClose, subjects, onImported, onAddMa
                         />
                       </div>
                       <div className="row-wrap">
+                        {(r.codeMatched || r.subjectId) && <span className="tt-tag">Matched to your subjects</span>}
+                        {r.weekdayMismatch && <span className="tt-tag tt-tag--clash">Verify date</span>}
                         {r.selected && clashCount > 0 && <span className="tt-tag tt-tag--clash">Clash with {clashCount} other{clashCount === 1 ? '' : 's'}</span>}
                         {r.verify && <span className="tt-tag tt-tag--verify">Please verify</span>}
                         {(r.timeSource === 'document' || r.timeSource === 'legend') && <span className="tt-tag tt-tag--ok">Time from timetable</span>}

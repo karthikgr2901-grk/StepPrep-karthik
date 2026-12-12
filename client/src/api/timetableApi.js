@@ -59,7 +59,7 @@ export const timetableApi = {
     }
     if (!opts.rescan) {
       // Background job: the upload returns at once, then we poll for per-page progress.
-      const started = await apiClient
+      const startUpload = () => apiClient
         .post('/timetable/parse', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
           params: { tz, today: localToday(), async: 1 },
@@ -70,6 +70,20 @@ export const timetableApi = {
           },
         })
         .then(unwrap);
+      // Server asleep? Retry only the start of the upload (network error, 502/503/504) with short backoff; the prepared file is reused.
+      let started;
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          started = await startUpload();
+          break;
+        } catch (err) {
+          const st = err?.status;
+          const cold = st === 0 || st === 502 || st === 503 || st === 504;
+          if (!cold || attempt >= 4 || signal?.aborted) throw err;
+          opts.onStatus?.({ waking: true });
+          await sleep(1500 * (attempt + 1), signal);
+        }
+      }
       const deadline = Date.now() + 170000;
       let delay = 600;
       while (Date.now() < deadline) {
